@@ -428,12 +428,12 @@ export const HELP_PAGES: HelpPage[] = [
       <Box>
         <Body>
           Aerly tells you when a flight changes, and can remind you before a plan. Everything
-          collects in the <strong>Alerts</strong> inbox in the account menu.
+          collects in the <strong>Alerts</strong> inbox, opened from the bell in the top bar.
         </Body>
         <SectionTitle>Alerts inbox</SectionTitle>
         <FeatureItem
           title="What lands here"
-          description="Flight changes — delays, a gate being assigned or changed, terminal changes, the arrival baggage belt, cancellations and diversions — plus reminders and notifications that a trip has been shared with you. A badge on your avatar shows the unread count."
+          description="Flight changes — delays, a gate being assigned or changed, terminal changes, the arrival baggage belt, cancellations and diversions — plus reminders and notifications that a trip has been shared with you. A badge on the bell shows the unread count."
         />
         <FeatureItem
           title="Open, delete, clear"
