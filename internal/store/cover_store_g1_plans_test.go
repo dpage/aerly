@@ -399,12 +399,29 @@ func TestG1PlanIDsNeedingGeocode(t *testing.T) {
 		plan, now); err != nil {
 		t.Fatalf("insert geocode part: %v", err)
 	}
+	// A station name alone makes a train a candidate, but not a hotel.
+	train := mkPlanType(t, s, trip, owner, "train")
+	hotel := mkPlanType(t, s, trip, owner, "hotel")
+	for _, p := range []int64{train, hotel} {
+		if _, err := s.pool.Exec(ctx, `
+			INSERT INTO plan_parts (plan_id, starts_at, start_label, status)
+			VALUES ($1, $2, 'Bratislava, hl.st.', 'confirmed')`,
+			p, now); err != nil {
+			t.Fatalf("insert label-only part: %v", err)
+		}
+	}
 	ids, err := s.PlanIDsNeedingGeocode(ctx)
 	if err != nil {
 		t.Fatalf("PlanIDsNeedingGeocode: %v", err)
 	}
 	if !containsID(ids, plan) {
 		t.Fatalf("plan %d needing geocode not returned: %+v", plan, ids)
+	}
+	if !containsID(ids, train) {
+		t.Errorf("label-only train %d not returned: %+v", train, ids)
+	}
+	if containsID(ids, hotel) {
+		t.Errorf("label-only hotel %d returned: %+v", hotel, ids)
 	}
 }
 

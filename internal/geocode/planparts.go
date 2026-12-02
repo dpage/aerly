@@ -158,7 +158,9 @@ type Resolver struct {
 //     label is a generic personal one ("Home") that names no place;
 //  4. an airport-like label ("… Airport"/"… Terminal") via the geocoder, bare,
 //     constrained to tripCountry so an ambiguous name ("Sal Airport") can't
-//     resolve on the wrong continent.
+//     resolve on the wrong continent;
+//  5. for an addressless train or ground endpoint, the station itself and
+//     then its city (see stationQueries), so a station name still gets a zone.
 //
 // Each geocoder query returns a ranked candidate list which Choose accepts only
 // on a confident, clear leader. An ambiguous list goes to the re-ranker when one
@@ -198,7 +200,32 @@ func (r *Resolver) Endpoint(ctx context.Context, partType, address, label, tripC
 			return lat, lon, true
 		}
 	}
+	for _, q := range stationQueries(partType, addr, label) {
+		if lat, lon, ok := r.resolve(ctx, q); ok {
+			return lat, lon, true
+		}
+	}
 	return 0, 0, false
+}
+
+// stationQueries are the lookups for an addressless train or ground endpoint:
+// a train's label as is ("Wien Hbf"), since it names a station, then the
+// label's city ("Bratislava, hl.st." → "Bratislava"). A ground label may be a
+// private pickup point, so only its city is looked up.
+func stationQueries(partType, addr, label string) []Query {
+	if (partType != "train" && partType != "ground") || addr != "" ||
+		isGenericLabel(label) || isAirportLabel(label) {
+		return nil
+	}
+	var qs []Query
+	if partType == "train" {
+		qs = append(qs, Query{Text: strings.TrimSpace(label)})
+	}
+	city, _, _ := strings.Cut(label, ",")
+	if city = strings.TrimSpace(city); city != "" {
+		qs = append(qs, Query{Text: city, Type: "city"})
+	}
+	return qs
 }
 
 // Suggest resolves free text to a single candidate for user confirmation.
