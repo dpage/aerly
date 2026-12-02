@@ -288,6 +288,34 @@ func (s *Store) CalendarEventsForUser(ctx context.Context, viewerID int64) ([]*C
 	return scanCalendarEvents(rows)
 }
 
+// CalendarTripsForUser returns the dated trips on the viewer's own "My trips"
+// list (created by them or with them as a trip passenger), so the "me" feed can
+// band a trip that has nothing booked yet. Only the ID, name, dates and
+// UpdatedAt are filled.
+func (s *Store) CalendarTripsForUser(ctx context.Context, viewerID int64) ([]*Trip, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.name, t.starts_on, t.ends_on, t.updated_at
+		  FROM trips t
+		 WHERE t.starts_on IS NOT NULL AND t.ends_on IS NOT NULL
+		   AND (t.created_by = $1
+		        OR EXISTS (SELECT 1 FROM trip_passengers tp
+		                   WHERE tp.trip_id = t.id AND tp.user_id = $1))
+		 ORDER BY t.id`, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Trip
+	for rows.Next() {
+		var t Trip
+		if err := rows.Scan(&t.ID, &t.Name, &t.StartsOn, &t.EndsOn, &t.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &t)
+	}
+	return out, rows.Err()
+}
+
 // CalendarEventsForFriends returns the plan_parts a friend has shared with the
 // viewer but which are not on the viewer's own trips — the "friends" feed. It is
 // the exact complement of CalendarEventsForUser within the §4-visible set, so

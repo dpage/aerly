@@ -314,6 +314,45 @@ func TestRenderICSTripBandDerivedFromParts(t *testing.T) {
 	}
 }
 
+// TestRenderICSEmptyTripBand: a dated trip with nothing booked still gets its
+// banner; an undated one has nothing to anchor it, and a trip that also has
+// events is not banded twice.
+func TestRenderICSEmptyTripBand(t *testing.T) {
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC)
+	trips := []*store.Trip{
+		{ID: 3, Name: "Lisbon", StartsOn: &start, EndsOn: &end},
+		{ID: 4, Name: "Undated"},
+		nil,
+	}
+	out := renderICS("Aerly", nil, true, trips...)
+	for _, m := range []string{
+		"UID:trip-3@aerly",
+		"SUMMARY:Lisbon",
+		"DTSTART;VALUE=DATE:20260901",
+		"DTEND;VALUE=DATE:20260906",
+	} {
+		if !strings.Contains(out, m) {
+			t.Errorf("empty trip ICS missing %q\n---\n%s", m, out)
+		}
+	}
+	if strings.Contains(out, "UID:trip-4@aerly") {
+		t.Errorf("undated empty trip banded:\n%s", out)
+	}
+	if off := renderICS("Aerly", nil, false, trips...); strings.Contains(off, "UID:trip-3@aerly") {
+		t.Errorf("trip banner emitted when tripBands=false:\n%s", off)
+	}
+
+	events := []*store.CalendarEvent{{
+		PartID: 1, Type: "flight", Title: "Out", TripID: 3, TripName: "Lisbon",
+		StartsAt: time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC), StartTZ: "UTC",
+		TripStartsOn: &start, TripEndsOn: &end,
+	}}
+	if n := strings.Count(renderICS("Aerly", events, true, trips...), "UID:trip-3@aerly"); n != 1 {
+		t.Errorf("trip with events banded %d times, want 1", n)
+	}
+}
+
 func TestRenderICSNoTZFallsBackToUTC(t *testing.T) {
 	events := []*store.CalendarEvent{{
 		PartID:    1,

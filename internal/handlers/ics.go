@@ -30,7 +30,9 @@ const icsProdID = "-//Aerly//Trip Planner//EN"
 // emits one all-day VEVENT per trip spanning the trip's dates (issue #101) — the
 // "name of the trip" banner. The single-plan feed passes false: a one-plan
 // subscription shouldn't sprout a trip-wide banner derived from just that plan.
-func renderICS(calName string, events []*store.CalendarEvent, tripBands bool) string {
+// trips adds banners for dated trips that have no events, such as a trip with
+// nothing booked yet.
+func renderICS(calName string, events []*store.CalendarEvent, tripBands bool, trips ...*store.Trip) string {
 	var b strings.Builder
 	writeLine(&b, "BEGIN:VCALENDAR")
 	writeLine(&b, "VERSION:2.0")
@@ -82,7 +84,7 @@ func renderICS(calName string, events []*store.CalendarEvent, tripBands bool) st
 	}
 
 	if tripBands {
-		for _, te := range tripBandEvents(events) {
+		for _, te := range tripBandEvents(events, trips...) {
 			writeTripBand(&b, te)
 		}
 	}
@@ -392,8 +394,9 @@ type tripBand struct {
 
 // tripBandEvents derives one banner per trip from the feed's events. It uses the
 // trip's stored DATE span when set, otherwise the min/max local date across the
-// trip's parts. Trips come back in ascending id order for stable output.
-func tripBandEvents(events []*store.CalendarEvent) []tripBand {
+// trip's parts. A trip in trips with no events is banded by its stored span.
+// Trips come back in ascending id order for stable output.
+func tripBandEvents(events []*store.CalendarEvent, trips ...*store.Trip) []tripBand {
 	type agg struct {
 		name                   string
 		updatedAt              time.Time
@@ -436,6 +439,16 @@ func tripBandEvents(events []*store.CalendarEvent) []tripBand {
 				a.partEnd = end
 			}
 		}
+	}
+	for _, t := range trips {
+		if t == nil || byTrip[t.ID] != nil || t.StartsOn == nil || t.EndsOn == nil {
+			continue
+		}
+		byTrip[t.ID] = &agg{
+			name: t.Name, updatedAt: t.UpdatedAt,
+			storedStart: dateOnly(*t.StartsOn), storedEnd: dateOnly(*t.EndsOn), haveStored: true,
+		}
+		order = append(order, t.ID)
 	}
 	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
 	out := make([]tripBand, 0, len(order))
