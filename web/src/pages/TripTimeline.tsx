@@ -1023,8 +1023,9 @@ function PartCard({
                   key={r.value}
                   component="a"
                   href={r.href}
-                  target="_blank"
-                  rel="noopener"
+                  // An app link (lyft://) hands off to the app in place; a new
+                  // tab would only leave a blank page behind.
+                  {...(r.href.startsWith('https:') ? { target: '_blank', rel: 'noopener' } : {})}
                   onClick={closeDirections}
                 >
                   {r.label}

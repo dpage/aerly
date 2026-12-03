@@ -1737,8 +1737,26 @@ describe('TripTimeline', () => {
       const card = screen.getByTestId('part-card-1');
       await userEvent.click(within(card).getByRole('button', { name: /directions/i }));
       const uber = await screen.findByRole('menuitem', { name: /uber/i });
-      expect(uber.getAttribute('href')).toMatch(/^https:\/\/m\.uber\.com\/\?action=setPickup/);
+      expect(uber.getAttribute('href')).toMatch(/^https:\/\/m\.uber\.com\/ul\/\?action=setPickup/);
       expect(screen.queryByRole('menuitem', { name: /lyft/i })).not.toBeInTheDocument();
+    });
+
+    it('opens the Lyft app link in place and Uber in a new tab', async () => {
+      state.me = { ride_services: ['uber', 'lyft'] };
+      state.currentTrip = tripWith([
+        plan([part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })], {
+          id: 1,
+          title: 'Flight out',
+        }),
+      ]);
+      renderTimeline();
+      await userEvent.click(
+        within(screen.getByTestId('part-card-1')).getByRole('button', { name: /directions/i }),
+      );
+      const lyft = await screen.findByRole('menuitem', { name: /lyft/i });
+      expect(lyft.getAttribute('href')).toMatch(/^lyft:\/\/ridetype\?/);
+      expect(lyft).not.toHaveAttribute('target');
+      expect(screen.getByRole('menuitem', { name: /uber/i })).toHaveAttribute('target', '_blank');
     });
 
     it("routes a one-way hire's Return tile to the drop-off, not the pickup", async () => {

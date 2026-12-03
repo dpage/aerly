@@ -70,10 +70,18 @@ export const RIDE_SERVICES: { value: RideService; label: string }[] = [
 /** Build a ride-request link with the target as the drop-off and the pickup
  * left to the rider's current location. Both services need coordinates, so
  * this returns null without them. Formats:
- * - Uber: the m.uber.com form in Uber's "Migrating from the Widget" guide
+ * - Uber: the universal link from Uber's "Migrating from the Widget" guide
  *   (developer.uber.com/docs/riders/ride-requests/tutorials/widget/migration-to-deep-links).
- * - Lyft: the web form built by LyftDeepLink.swift in Lyft's official iOS SDK
- *   (github.com/lyft/lyft-iOS-sdk); id=lyft is the standard ride type. */
+ *   It needs the /ul/ path: plain m.uber.com/?… opens the app on a phone but
+ *   drops the parameters. Uber names the drop-off from its own map, so
+ *   formatted_address is a hint it may ignore.
+ * - Lyft: the lyft://ridetype link built by both of Lyft's official SDKs
+ *   (github.com/lyft/lyft-iOS-sdk, lyft-android-sdk); id=lyft is the standard
+ *   ride type. The SDKs' https://ride.lyft.com/u form is their in-app web
+ *   booking page, and the app ignores its parameters. Lyft has no universal
+ *   link that carries a destination, so this does nothing without the app,
+ *   which an opted-in user is assumed to have.
+ * Both forms were checked by hand on a phone, December 2026. */
 export function rideUrl(service: RideService, t: DirectionsTarget): string | null {
   if (!hasCoords(t)) return null;
   const params = new URLSearchParams();
@@ -85,12 +93,10 @@ export function rideUrl(service: RideService, t: DirectionsTarget): string | nul
       params.set('dropoff[longitude]', String(t.lon));
       const name = (t.query ?? '').trim();
       if (name) params.set('dropoff[formatted_address]', name);
-      return `https://m.uber.com/?${params.toString()}`;
+      return `https://m.uber.com/ul/?${params.toString()}`;
     }
     case 'lyft':
-      params.set('id', 'lyft');
-      params.set('destination[latitude]', String(t.lat));
-      params.set('destination[longitude]', String(t.lon));
-      return `https://ride.lyft.com/u?${params.toString()}`;
+      // Unencoded brackets, as Lyft's Android SDK writes them and as tested.
+      return `lyft://ridetype?id=lyft&destination[latitude]=${t.lat}&destination[longitude]=${t.lon}`;
   }
 }
