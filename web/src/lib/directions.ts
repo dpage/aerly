@@ -56,6 +56,20 @@ export function directionsUrl(provider: MapsProvider, t: DirectionsTarget): stri
   }
 }
 
+/** True on a phone or tablet (Android, iOS or iPadOS). Ride links open the
+ * service's app, and on a desktop browser Uber's link loses the destination
+ * and Lyft's lyft:// scheme has nothing to open it, so they are offered on
+ * mobile only. iPadOS 13+ reports a desktop UA, so a "Macintosh" with a
+ * multi-touch screen counts as mobile (no Mac has one). */
+export function isMobileDevice(): boolean {
+  // Some tests stub navigator without a userAgent.
+  const ua = navigator.userAgent ?? '';
+  return (
+    /android|iphone|ipad|ipod/i.test(ua) ||
+    (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
+  );
+}
+
 /** The ride-hailing services a user can opt in to (Preferences > Features), in
  * menu order. The keys must match rideServiceKeys in internal/handlers/me.go.
  * Off by default: neither service offers a coverage check we can use, so a

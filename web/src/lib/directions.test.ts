@@ -1,5 +1,36 @@
-import { describe, it, expect } from 'vitest';
-import { canRouteTo, directionsUrl, rideUrl } from './directions';
+import { afterEach, describe, it, expect } from 'vitest';
+import { canRouteTo, directionsUrl, isMobileDevice, rideUrl } from './directions';
+
+describe('isMobileDevice', () => {
+  const originalUa = navigator.userAgent;
+  const setUserAgent = (ua: string) =>
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: ua });
+  afterEach(() => {
+    setUserAgent(originalUa);
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 0 });
+  });
+
+  it.each([
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', true],
+    ['Mozilla/5.0 (Linux; Android 15; Pixel 9)', true],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', false],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false],
+  ])('%s -> %s', (ua, expected) => {
+    setUserAgent(ua);
+    expect(isMobileDevice()).toBe(expected);
+  });
+
+  it('treats a missing user agent as a desktop', () => {
+    setUserAgent(undefined as unknown as string);
+    expect(isMobileDevice()).toBe(false);
+  });
+
+  it('treats a multi-touch Macintosh as an iPad', () => {
+    setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+    expect(isMobileDevice()).toBe(true);
+  });
+});
 
 describe('canRouteTo', () => {
   it('is true with coordinates', () => {

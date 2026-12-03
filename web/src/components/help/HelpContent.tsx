@@ -243,6 +243,10 @@ export const HELP_PAGES: HelpPage[] = [
           description="Every tile has a Share button on its right-hand edge. In a browser it copies the plan's details to the clipboard to paste elsewhere; in the installed app it opens your phone's share sheet, so you can send it on to Messages, Notes or anywhere else."
         />
         <FeatureItem
+          title="Directions"
+          description="Tiles with a place to go to have a Directions button, offering a route there in Apple Maps, Google Maps or Waze. On a phone or tablet it can also offer to book an Uber or Lyft there from where you are, if you've turned those on. Choose what the menu shows in Preferences → Features."
+        />
+        <FeatureItem
           title="Explore nearby"
           description="Accommodation tiles also carry an Explore nearby button that opens the Explore view anchored to where you're staying, to find things to do nearby. See Explore nearby."
         />
@@ -530,7 +534,7 @@ export const HELP_PAGES: HelpPage[] = [
         />
         <FeatureItem
           title="Features"
-          description="On the Features tab, hide parts of Aerly you don't use to keep things tidy — Explore (its tab and the Explore nearby button) and maps (the trip Map tab and the Tracker). Everything is shown by default and you can turn it back on any time."
+          description="On the Features tab, hide parts of Aerly you don't use to keep things tidy — Explore (its tab and the Explore nearby button) and maps (the trip Map tab and the Tracker). Everything is shown by default and you can turn it back on any time. The same tab chooses which maps apps a plan's Directions menu offers (all of them, to begin with) and whether it offers Uber or Lyft rides, which are off until you tick them and appear on phones and tablets only."
         />
         <FeatureItem
           title="Email addresses"
