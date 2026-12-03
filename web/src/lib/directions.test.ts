@@ -58,7 +58,7 @@ describe('rideUrl', () => {
 
   it('builds an Uber link dropping off at the coordinates, picking up here', () => {
     const u = new URL(rideUrl('uber', t)!);
-    expect(u.origin + u.pathname).toBe('https://m.uber.com/');
+    expect(u.origin + u.pathname).toBe('https://m.uber.com/ul/');
     expect(Object.fromEntries(u.searchParams)).toEqual({
       action: 'setPickup',
       pickup: 'my_location',
@@ -67,18 +67,15 @@ describe('rideUrl', () => {
       'dropoff[formatted_address]': 'Vienna Airport',
     });
   });
-  it('omits the Uber drop-off name when there is none', () => {
+  it('gives an unnamed Uber drop-off a placeholder nickname', () => {
     const u = new URL(rideUrl('uber', { lat: 1, lon: 2, query: ' ' })!);
     expect(u.searchParams.has('dropoff[formatted_address]')).toBe(false);
+    expect(u.searchParams.get('dropoff[nickname]')).toBe('Destination');
   });
   it('builds a Lyft link to the coordinates', () => {
-    const u = new URL(rideUrl('lyft', t)!);
-    expect(u.origin + u.pathname).toBe('https://ride.lyft.com/u');
-    expect(Object.fromEntries(u.searchParams)).toEqual({
-      id: 'lyft',
-      'destination[latitude]': '48.1103',
-      'destination[longitude]': '16.5697',
-    });
+    expect(rideUrl('lyft', t)).toBe(
+      'lyft://ridetype?id=lyft&destination[latitude]=48.1103&destination[longitude]=16.5697',
+    );
   });
   it('returns null without coordinates', () => {
     expect(rideUrl('uber', { query: 'Vienna Airport' })).toBeNull();
