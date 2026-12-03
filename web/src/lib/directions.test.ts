@@ -26,14 +26,14 @@ describe('isMobileDevice', () => {
     expect(isMobileDevice()).toBe(false);
   });
 
-  it.each([
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-    'Mozilla/5.0 (X11; Linux x86_64)',
-  ])('treats %s with a multi-touch screen as a tablet', (ua) => {
-    setUserAgent(ua);
-    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
-    expect(isMobileDevice()).toBe(true);
-  });
+  it.each(['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Mozilla/5.0 (X11; Linux x86_64)'])(
+    'treats %s with a multi-touch screen as a tablet',
+    (ua) => {
+      setUserAgent(ua);
+      Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+      expect(isMobileDevice()).toBe(true);
+    },
+  );
 });
 
 describe('canRouteTo', () => {
