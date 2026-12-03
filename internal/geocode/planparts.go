@@ -158,7 +158,9 @@ type Resolver struct {
 //     label is a generic personal one ("Home") that names no place;
 //  4. an airport-like label ("… Airport"/"… Terminal") via the geocoder, bare,
 //     constrained to tripCountry so an ambiguous name ("Sal Airport") can't
-//     resolve on the wrong continent.
+//     resolve on the wrong continent;
+//  5. for an addressless train or ground endpoint, the station itself and
+//     then its city (see stationQueries), so a station name still gets a zone.
 //
 // Each geocoder query returns a ranked candidate list which Choose accepts only
 // on a confident, clear leader. An ambiguous list goes to the re-ranker when one
@@ -198,7 +200,42 @@ func (r *Resolver) Endpoint(ctx context.Context, partType, address, label, tripC
 			return lat, lon, true
 		}
 	}
+	for _, q := range stationQueries(partType, addr, label, tripCountry) {
+		if lat, lon, ok := r.resolve(ctx, q); ok {
+			return lat, lon, true
+		}
+	}
 	return 0, 0, false
+}
+
+// stationQueries are the lookups for an addressless train or ground endpoint:
+// a train's label as is ("Wien Hbf"), since it names a station, then the city
+// Geoapify finds in the whole label ("Central Bus Station Nivy, Bratislava" →
+// Bratislava). A ground label may be a private pickup point, so only its city
+// is looked up. A label in one piece names no city apart from the place
+// ("Hilton"), so it gets no city lookup. Both lean towards the trip's country
+// without excluding others.
+func stationQueries(partType, addr, label, tripCountry string) []Query {
+	label = strings.TrimSpace(label)
+	if (partType != "train" && partType != "ground") || addr != "" ||
+		isGenericLabel(label) || isAirportLabel(label) {
+		return nil
+	}
+	var qs []Query
+	if partType == "train" {
+		qs = append(qs, Query{Text: label, BiasCountry: tripCountry})
+	}
+	if hasPlaceSeparator(label) {
+		qs = append(qs, Query{Text: label, Type: "city", BiasCountry: tripCountry})
+	}
+	return qs
+}
+
+// hasPlaceSeparator reports whether a label joins two names, as in
+// "Bratislava, hl.st.", "Bratislava - Nivy" or "Nivy (Bratislava)".
+func hasPlaceSeparator(label string) bool {
+	return strings.ContainsAny(label, ",(") ||
+		strings.Contains(label, " - ") || strings.Contains(label, " – ")
 }
 
 // Suggest resolves free text to a single candidate for user confirmation.

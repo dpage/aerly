@@ -1140,7 +1140,8 @@ func (s *Store) PartsNeedingTZ(ctx context.Context) ([]*PlanPart, error) {
 // Used by the startup backfill to fill plans ingested before geocoding existed
 // (or while it was unavailable). The label is included because a transfer's
 // airport endpoint often arrives as a bare name ("Alicante Airport") with no
-// address — without it those endpoints would never be backfilled. Flights are
+// address — without it those endpoints would never be backfilled — and so is a
+// train or ground station name, which resolves to its city. Flights are
 // excluded: their IATA-code labels are located via the airport table / poller.
 // Idempotent: once a part has coordinates it stops matching.
 func (s *Store) PlanIDsNeedingGeocode(ctx context.Context) ([]int64, error) {
@@ -1151,9 +1152,11 @@ func (s *Store) PlanIDsNeedingGeocode(ctx context.Context) ([]int64, error) {
 		WHERE part.dismissed_at IS NULL
 		  AND pl.type <> 'flight'
 		  AND ((part.start_lat IS NULL AND (part.start_address <> ''
-		        OR part.start_label ILIKE '%airport%' OR part.start_label ILIKE '%terminal%'))
+		        OR part.start_label ILIKE '%airport%' OR part.start_label ILIKE '%terminal%'
+		        OR (pl.type IN ('train', 'ground') AND part.start_label <> '')))
 		    OR (part.end_lat IS NULL AND (part.end_address <> ''
-		        OR part.end_label ILIKE '%airport%' OR part.end_label ILIKE '%terminal%')))
+		        OR part.end_label ILIKE '%airport%' OR part.end_label ILIKE '%terminal%'
+		        OR (pl.type IN ('train', 'ground') AND part.end_label <> ''))))
 		ORDER BY part.plan_id`)
 	if err != nil {
 		return nil, err

@@ -70,6 +70,23 @@ func TestCandidatesSendsFilters(t *testing.T) {
 	}
 }
 
+func TestCandidatesCombinesBiases(t *testing.T) {
+	g, seen := newTestGeoapify(t, searchFixture, http.StatusOK)
+	_, err := g.Candidates(context.Background(), Query{
+		Text: "Wien Hbf", Bias: &LatLon{Lat: 51.5, Lon: -0.14}, BiasCountry: "AT",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	q := (*seen)[0]
+	if want := "bias=proximity%3A-0.14%2C51.5%7Ccountrycode%3Aat"; !strings.Contains(q, want) {
+		t.Errorf("query %q missing %q", q, want)
+	}
+	if strings.Contains(q, "filter=") {
+		t.Errorf("query %q: a country bias must not filter", q)
+	}
+}
+
 func TestCandidatesErrorsOnBadStatus(t *testing.T) {
 	g, _ := newTestGeoapify(t, `{}`, http.StatusTooManyRequests)
 	if _, err := g.Candidates(context.Background(), Query{Text: "x"}); err == nil {

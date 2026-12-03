@@ -14,16 +14,21 @@ import (
 // applied.
 type stubGeo struct {
 	resolves map[string][2]float64
+	cities   map[string][2]float64 // answers Type "city" queries only
 	queries  *[]stubQuery
 }
 
-type stubQuery struct{ q, country string }
+type stubQuery struct{ q, country, typ, bias string }
 
 func (s stubGeo) Candidates(_ context.Context, q Query) ([]Candidate, error) {
 	if s.queries != nil {
-		*s.queries = append(*s.queries, stubQuery{q.Text, q.CountryCode})
+		*s.queries = append(*s.queries, stubQuery{q.Text, q.CountryCode, q.Type, q.BiasCountry})
 	}
-	if c, ok := s.resolves[q.Text]; ok {
+	known := s.resolves
+	if q.Type == "city" {
+		known = s.cities
+	}
+	if c, ok := known[q.Text]; ok {
 		return []Candidate{{Lat: c[0], Lon: c[1], Confidence: 1}}, nil
 	}
 	return nil, nil
@@ -227,6 +232,87 @@ func TestEndpointSignalPriority(t *testing.T) {
 				t.Errorf("lat = %v, want %v", lat, c.wantLat)
 			}
 		})
+	}
+}
+
+// An addressless train or ground endpoint whose label joins two names resolves
+// to its city through a city-only lookup of the whole label, wherever the city
+// sits in it; other types, addressed ends, one-piece and generic labels never
+// take that path.
+func TestEndpointStationLabelResolvesToCity(t *testing.T) {
+	var got []stubQuery
+	bratislava := [2]float64{48.15, 17.11}
+	g := stubGeo{
+		cities: map[string][2]float64{
+			"Bratislava, hl.st.":                    bratislava,
+			"Central Bus Station Nivy, Bratislava":  bratislava,
+			"Bratislava - Central Bus Station Nivy": bratislava,
+			"Nivy (Bratislava)":                     bratislava,
+			"Home":                                  {1, 1},
+			"Melia Benidorm":                        {2, 2},
+			"Hilton":                                {3, 3},
+		},
+		queries: &got,
+	}
+	ctx := context.Background()
+	cases := []struct {
+		name, pt, addr, label string
+		wantOK                bool
+	}{
+		{"train station", "train", "", "Bratislava, hl.st.", true},
+		{"city after the stop", "ground", "", "Central Bus Station Nivy, Bratislava", true},
+		{"dash separator", "ground", "", "Bratislava - Central Bus Station Nivy", true},
+		{"bracket separator", "ground", "", "Nivy (Bratislava)", true},
+		{"one-piece ground label", "ground", "", "Hilton", false},
+		{"hotel never", "hotel", "", "Melia Benidorm", false},
+		{"generic label never", "ground", "", "Home", false},
+		{"addressed end never", "train", "Nowhere Addr", "Bratislava, hl.st.", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got = nil
+			lat, _, ok := testResolver(g, nil).Endpoint(ctx, c.pt, c.addr, c.label, "sk")
+			if ok != c.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, c.wantOK)
+			}
+			if ok && lat != 48.15 {
+				t.Errorf("lat = %v, want 48.15", lat)
+			}
+			for _, q := range got {
+				if q.country != "" {
+					t.Errorf("station lookup %q filtered by country %q: a trip may cross borders", q.q, q.country)
+				}
+				if q.typ == "city" && q.bias != "sk" {
+					t.Errorf("station lookup %q biased to %q, want the trip's country", q.q, q.bias)
+				}
+				if q.typ == "city" && q.q != c.label {
+					t.Errorf("city lookup sent %q, want the whole label %q", q.q, c.label)
+				}
+			}
+		})
+	}
+}
+
+// A train's label is looked up as the station it names before its city; a
+// ground label never is, since it may be a private pickup point.
+func TestEndpointTrainLabelResolvesAsStation(t *testing.T) {
+	var got []stubQuery
+	g := stubGeo{
+		resolves: map[string][2]float64{"Wien Hbf": {48.18, 16.37}, "Gartenhaus": {9, 9}},
+		queries:  &got,
+	}
+	ctx := context.Background()
+	lat, _, ok := testResolver(g, nil).Endpoint(ctx, "train", "", "Wien Hbf", "")
+	if !ok || lat != 48.18 {
+		t.Fatalf("train station: lat=%v ok=%v, want 48.18/true", lat, ok)
+	}
+	if _, _, ok := testResolver(g, nil).Endpoint(ctx, "ground", "", "Gartenhaus", ""); ok {
+		t.Fatal("a ground label must not be geocoded bare")
+	}
+	for _, q := range got {
+		if q.q == "Gartenhaus" && q.typ != "city" {
+			t.Errorf("ground label queried with type %q, want city only", q.typ)
+		}
 	}
 }
 
