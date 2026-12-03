@@ -59,14 +59,16 @@ export function directionsUrl(provider: MapsProvider, t: DirectionsTarget): stri
 /** True on a phone or tablet (Android, iOS or iPadOS). Ride links open the
  * service's app, and on a desktop browser Uber's link loses the destination
  * and Lyft's lyft:// scheme has nothing to open it, so they are offered on
- * mobile only. iPadOS 13+ reports a desktop UA, so a "Macintosh" with a
- * multi-touch screen counts as mobile (no Mac has one). */
+ * mobile only. iPadOS 13+ and Chrome on large Android tablets
+ * (developer.chrome.com/blog/desktop-mode) report a desktop Mac or Linux UA,
+ * so either one with a multi-touch screen counts as mobile; the cost is that
+ * a Linux laptop with a touch screen is treated as a tablet too. */
 export function isMobileDevice(): boolean {
   // Some tests stub navigator without a userAgent.
   const ua = navigator.userAgent ?? '';
   return (
     /android|iphone|ipad|ipod/i.test(ua) ||
-    (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
+    (/Macintosh|X11; Linux/.test(ua) && navigator.maxTouchPoints > 1)
   );
 }
 
