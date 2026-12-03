@@ -92,7 +92,11 @@ export function rideUrl(service: RideService, t: DirectionsTarget): string | nul
       params.set('dropoff[latitude]', String(t.lat));
       params.set('dropoff[longitude]', String(t.lon));
       const name = (t.query ?? '').trim();
+      // Uber's guide says its iOS button shows no drop-off pin without a
+      // nickname or formatted address, so send a placeholder when there's
+      // no name rather than risk that for a hand-built link too.
       if (name) params.set('dropoff[formatted_address]', name);
+      else params.set('dropoff[nickname]', 'Destination');
       return `https://m.uber.com/ul/?${params.toString()}`;
     }
     case 'lyft':

@@ -67,9 +67,10 @@ describe('rideUrl', () => {
       'dropoff[formatted_address]': 'Vienna Airport',
     });
   });
-  it('omits the Uber drop-off name when there is none', () => {
+  it('gives an unnamed Uber drop-off a placeholder nickname', () => {
     const u = new URL(rideUrl('uber', { lat: 1, lon: 2, query: ' ' })!);
     expect(u.searchParams.has('dropoff[formatted_address]')).toBe(false);
+    expect(u.searchParams.get('dropoff[nickname]')).toBe('Destination');
   });
   it('builds a Lyft link to the coordinates', () => {
     expect(rideUrl('lyft', t)).toBe(
