@@ -1794,6 +1794,52 @@ describe('TripTimeline', () => {
       );
     });
 
+    it('offers only the maps apps the user has not turned off', async () => {
+      state.me = { hidden_map_services: ['apple', 'waze'] };
+      state.currentTrip = tripWith([
+        plan([part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })], {
+          id: 1,
+          title: 'Flight out',
+        }),
+      ]);
+      renderTimeline();
+      await userEvent.click(
+        within(screen.getByTestId('part-card-1')).getByRole('button', { name: /directions/i }),
+      );
+      await screen.findByRole('menuitem', { name: /google maps/i });
+      expect(screen.queryByRole('menuitem', { name: /apple maps|waze/i })).not.toBeInTheDocument();
+    });
+
+    it('drops the Directions button when no maps app or ride service is left', async () => {
+      state.me = { hidden_map_services: ['apple', 'google', 'waze'] };
+      state.currentTrip = tripWith([
+        plan([part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })], {
+          id: 1,
+          title: 'Flight out',
+        }),
+      ]);
+      renderTimeline();
+      const card = screen.getByTestId('part-card-1');
+      expect(within(card).queryByRole('button', { name: /directions/i })).not.toBeInTheDocument();
+    });
+
+    it('keeps the menu for ride services alone, without a divider', async () => {
+      state.me = { hidden_map_services: ['apple', 'google', 'waze'], ride_services: ['uber'] };
+      state.currentTrip = tripWith([
+        plan([part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })], {
+          id: 1,
+          title: 'Flight out',
+        }),
+      ]);
+      renderTimeline();
+      await userEvent.click(
+        within(screen.getByTestId('part-card-1')).getByRole('button', { name: /directions/i }),
+      );
+      const menu = await screen.findByRole('menu');
+      expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
+      expect(within(menu).queryByRole('separator')).not.toBeInTheDocument();
+    });
+
     it('leaves ride services out when the plan has no coordinates', async () => {
       state.me = { ride_services: ['uber', 'lyft'] };
       state.currentTrip = tripWith([

@@ -28,12 +28,19 @@ export interface User {
   /** Ride-hailing services the user has opted in to for Directions links
    * (only on the signed-in user's own record). Absent means none. */
   ride_services?: RideService[];
+  /** Maps apps the user has turned off in the Directions menu (only on the
+   * signed-in user's own record). Absent means every app is shown. */
+  hidden_map_services?: MapsProvider[];
   last_login_at?: string;
 }
 
 /** A ride-hailing service a user can opt in to for Directions links; the keys
  * match rideServiceKeys in internal/handlers/me.go. */
 export type RideService = 'uber' | 'lyft';
+
+/** A maps app offered in the Directions menu; the keys match mapServiceKeys in
+ * internal/handlers/me.go. */
+export type MapsProvider = 'apple' | 'google' | 'waze';
 
 /** Page size for the downloadable PDF itinerary. A4 is the default. */
 export type PaperSize = 'a4' | 'letter';

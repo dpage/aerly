@@ -35,6 +35,10 @@ type updateMeReq struct {
 	// leaves it unchanged; [] clears it. Only keys in rideServiceKeys are
 	// accepted.
 	RideServices *[]string `json:"ride_services"`
+	// HiddenMapServices replaces the maps apps the user has turned off. Absent
+	// leaves it unchanged; [] shows them all. Only keys in mapServiceKeys are
+	// accepted.
+	HiddenMapServices *[]string `json:"hidden_map_services"`
 }
 
 type homeCoordsReq struct {
@@ -53,9 +57,14 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Paper size must be \"a4\" or \"letter\".")
 		return
 	}
-	rideServices, ok := normaliseRideServices(in.RideServices)
+	rideServices, ok := normaliseServices(in.RideServices, rideServiceKeys)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "Unknown ride service.")
+		return
+	}
+	hiddenMaps, ok := normaliseServices(in.HiddenMapServices, mapServiceKeys)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Unknown maps app.")
 		return
 	}
 	if in.HomeTZ != nil && *in.HomeTZ != "" && !timing.ValidZone(*in.HomeTZ) {
@@ -76,15 +85,16 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	u, err := a.Store.UpdateUser(r.Context(), me.ID, store.UpdateUserPayload{
-		HomeAddress:  in.HomeAddress,
-		PaperSize:    in.PaperSize,
-		HideExplore:  in.HideExplore,
-		HideMaps:     in.HideMaps,
-		SetHome:      in.HomeCoords != nil,
-		HomeLat:      homeLat,
-		HomeLon:      homeLon,
-		HomeTZ:       in.HomeTZ,
-		RideServices: rideServices,
+		HomeAddress:       in.HomeAddress,
+		PaperSize:         in.PaperSize,
+		HideExplore:       in.HideExplore,
+		HideMaps:          in.HideMaps,
+		SetHome:           in.HomeCoords != nil,
+		HomeLat:           homeLat,
+		HomeLon:           homeLon,
+		HomeTZ:            in.HomeTZ,
+		RideServices:      rideServices,
+		HiddenMapServices: hiddenMaps,
 	})
 	if err != nil {
 		handleStoreErr(w, err)
@@ -97,18 +107,22 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 // Directions link for. It must match RIDE_SERVICES in web/src/lib/directions.ts.
 var rideServiceKeys = map[string]bool{"uber": true, "lyft": true}
 
-// normaliseRideServices validates a requested ride-service list and drops
+// mapServiceKeys are the maps apps the Directions menu offers. It must match
+// MAPS_PROVIDERS in web/src/lib/directions.ts.
+var mapServiceKeys = map[string]bool{"apple": true, "google": true, "waze": true}
+
+// normaliseServices validates a requested service list against keys and drops
 // duplicates, keeping the order given. A nil input (field absent) returns nil
 // so the stored list is left unchanged; an empty list returns an empty,
 // non-nil slice so it is cleared. ok is false when a key is unknown.
-func normaliseRideServices(in *[]string) ([]string, bool) {
+func normaliseServices(in *[]string, keys map[string]bool) ([]string, bool) {
 	if in == nil {
 		return nil, true
 	}
 	out := []string{}
 	seen := map[string]bool{}
 	for _, k := range *in {
-		if !rideServiceKeys[k] {
+		if !keys[k] {
 			return nil, false
 		}
 		if !seen[k] {

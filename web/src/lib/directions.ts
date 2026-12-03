@@ -3,11 +3,9 @@
 // the origin from the device's own current location, so there's no need for the
 // browser Geolocation API (and no permission prompt).
 
-import type { RideService } from '../api/types';
+import type { MapsProvider, RideService } from '../api/types';
 
-export type { RideService };
-
-export type MapsProvider = 'apple' | 'google' | 'waze';
+export type { MapsProvider, RideService };
 
 /** Where to route to. Coordinates are preferred (unambiguous); the text query
  * (a place name or address) is the fallback when a plan has no coordinates. */

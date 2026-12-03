@@ -34,14 +34,14 @@ var (
 
 const userColumns = `id, username, name, avatar_url,
 	is_superuser, is_active, last_login_at, created_at, updated_at, home_address, session_version,
-	paper_size, hide_explore, hide_maps, home_lat, home_lon, home_tz, ride_services`
+	paper_size, hide_explore, hide_maps, home_lat, home_lon, home_tz, ride_services, hidden_map_services`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 		&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-		&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices,
+		&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -169,6 +169,9 @@ type UpdateUserPayload struct {
 	// RideServices, when non-nil, replaces the user's ride-service list; an
 	// empty non-nil slice clears it. The handler validates the keys.
 	RideServices []string
+	// HiddenMapServices, when non-nil, replaces the user's hidden maps apps;
+	// an empty non-nil slice shows them all again. The handler validates it.
+	HiddenMapServices []string
 }
 
 func (s *Store) UpdateUser(ctx context.Context, id int64, in UpdateUserPayload) (*User, error) {
@@ -185,11 +188,12 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, in UpdateUserPayload) 
 			home_lon = CASE WHEN $9 THEN $11 ELSE home_lon END,
 			home_tz = COALESCE($12, home_tz),
 			ride_services = COALESCE($13::text[], ride_services),
+			hidden_map_services = COALESCE($14::text[], hidden_map_services),
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING `+userColumns,
 		id, in.Name, in.IsSuperuser, in.IsActive, in.HomeAddress, in.PaperSize,
-		in.HideExplore, in.HideMaps, in.SetHome, in.HomeLat, in.HomeLon, in.HomeTZ, in.RideServices))
+		in.HideExplore, in.HideMaps, in.SetHome, in.HomeLat, in.HomeLon, in.HomeTZ, in.RideServices, in.HiddenMapServices))
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {
@@ -429,7 +433,7 @@ func (s *Store) LinkLogin(ctx context.Context, p OAuthProfile, bootstrapAsSuperu
 			u.ID, p.Name, p.AvatarURL,
 		).Scan(&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 			&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices)
+			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -526,7 +530,7 @@ func insertNewUserTx(ctx context.Context, tx pgx.Tx, p OAuthProfile, bootstrapAs
 			candidate, p.Name, p.AvatarURL, bootstrapAsSuperuser,
 		).Scan(&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 			&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices)
+			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices)
 		if err == nil {
 			if _, e := tx.Exec(ctx, `RELEASE SAVEPOINT user_insert`); e != nil {
 				return nil, e
@@ -558,7 +562,7 @@ func (s *Store) findUserForLogin(ctx context.Context, tx pgx.Tx, p OAuthProfile)
 		p.Provider, p.ProviderUserID,
 	).Scan(&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 		&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-		&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices)
+		&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices)
 	if err == nil {
 		return u, findStepIdentityMatch, nil
 	}
@@ -578,7 +582,7 @@ func (s *Store) findUserForLogin(ctx context.Context, tx pgx.Tx, p OAuthProfile)
 			p.Email,
 		).Scan(&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 			&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices)
+			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices)
 		if err == nil {
 			return u, findStepEmailMatch, nil
 		}
@@ -600,7 +604,7 @@ func (s *Store) findUserForLogin(ctx context.Context, tx pgx.Tx, p OAuthProfile)
 			p.Username,
 		).Scan(&u.ID, &u.Username, &u.Name, &u.AvatarURL,
 			&u.IsSuperuser, &u.IsActive, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.HomeAddress,
-			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices)
+			&u.SessionVersion, &u.PaperSize, &u.HideExplore, &u.HideMaps, &u.HomeLat, &u.HomeLon, &u.HomeTZ, &u.RideServices, &u.HiddenMapServices)
 		if err == nil {
 			return u, findStepInviteeMatch, nil
 		}

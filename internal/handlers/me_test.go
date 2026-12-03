@@ -171,6 +171,38 @@ func TestUpdateMeRideServices(t *testing.T) {
 	}
 }
 
+// TestUpdateMeHiddenMapServices: the hidden maps apps round-trip through
+// PATCH /api/me, an unknown key is a 400, an absent field leaves the list
+// alone and [] shows every app again.
+func TestUpdateMeHiddenMapServices(t *testing.T) {
+	e := setup(t, nil, nil)
+	uid := e.user(t, "mapprefs", false)
+
+	w := e.req(t, "PATCH", "/api/me", map[string]any{"hidden_map_services": []string{"waze", "apple", "waze"}}, uid)
+	if w.Code != http.StatusOK {
+		t.Fatalf("set hidden_map_services = %d %s", w.Code, w.Body.String())
+	}
+	got := decodeBody[api.UserDTO](t, w).HiddenMapServices
+	if len(got) != 2 || got[0] != "waze" || got[1] != "apple" {
+		t.Errorf("hidden_map_services = %v, want [waze apple]", got)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]any{"hidden_map_services": []string{"bing"}}, uid)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("unknown maps app = %d, want 400", w.Code)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]any{"ride_services": []string{"uber"}}, uid)
+	if got := decodeBody[api.UserDTO](t, w).HiddenMapServices; len(got) != 2 {
+		t.Errorf("absent field changed the list: %v", got)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]any{"hidden_map_services": []string{}}, uid)
+	if got := decodeBody[api.UserDTO](t, w).HiddenMapServices; w.Code != http.StatusOK || len(got) != 0 {
+		t.Errorf("clear = %d, list %v; want 200 and empty", w.Code, got)
+	}
+}
+
 // TestUpdateMeHomeTZ: the home zone round-trips through PATCH /api/me, an
 // unknown zone is a 400, "" clears it, an absent field leaves it alone, and
 // other users never see it.

@@ -608,6 +608,7 @@ function PartCard({
   const setError = useStore((s) => s.setError);
   const setNotice = useStore((s) => s.setNotice);
   const rideServices = useStore((s) => s.me?.ride_services);
+  const hiddenMaps = useStore((s) => s.me?.hidden_map_services);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -685,13 +686,20 @@ function PartCard({
   const directionsTarget = useEnd
     ? { lat: part.end_lat, lon: part.end_lon, query: part.end_address || part.end_label }
     : { lat: part.start_lat, lon: part.start_lon, query: part.start_address || part.start_label };
-  const canRoute = canRouteTo(directionsTarget);
+  // The maps apps the user hasn't turned off; they route by address too, so
+  // they need only an address or coordinates.
+  const mapApps = canRouteTo(directionsTarget)
+    ? MAPS_PROVIDERS.filter((p) => !hiddenMaps?.includes(p.value))
+    : [];
   // Ride services the user has opted in to, each with its link; a service
   // that can't route to this plan (no coordinates) is left out of the menu.
   const rideLinks = RIDE_SERVICES.filter((r) => rideServices?.includes(r.value)).flatMap((r) => {
     const href = rideUrl(r.value, directionsTarget);
     return href ? [{ ...r, href }] : [];
   });
+  // No entries at all (every maps app off, no ride service, or nowhere to
+  // route to) means no Directions button.
+  const hasDirections = mapApps.length > 0 || rideLinks.length > 0;
 
   const handleDelete = async () => {
     if (!window.confirm(`Delete "${plan.title || planTypeLabel(plan.type)}" from this trip?`))
@@ -980,7 +988,7 @@ function PartCard({
               )}
             </IconButton>
           </Tooltip>
-          {canRoute && (
+          {hasDirections && (
             <Tooltip title="Directions">
               <IconButton
                 size="small"
@@ -996,7 +1004,7 @@ function PartCard({
               </IconButton>
             </Tooltip>
           )}
-          {canRoute && (
+          {hasDirections && (
             // Portalled, so React events bubble to this card's onClick; stop
             // them so choosing an app (or dismissing) doesn't fold the tile.
             <Menu
@@ -1005,7 +1013,7 @@ function PartCard({
               onClose={closeDirections}
               onClick={(e) => e.stopPropagation()}
             >
-              {MAPS_PROVIDERS.map((p) => (
+              {mapApps.map((p) => (
                 <MenuItem
                   key={p.value}
                   component="a"
@@ -1017,7 +1025,7 @@ function PartCard({
                   {p.label}
                 </MenuItem>
               ))}
-              {rideLinks.length > 0 && <Divider />}
+              {mapApps.length > 0 && rideLinks.length > 0 && <Divider />}
               {rideLinks.map((r) => (
                 <MenuItem
                   key={r.value}

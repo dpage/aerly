@@ -51,6 +51,7 @@ import type {
   PushPrefs,
   PushKind,
   RideService,
+  MapsProvider,
   VersionInfo,
 } from './types';
 
@@ -160,6 +161,8 @@ export const api = {
     hide_maps?: boolean;
     /** Replaces the opted-in ride services; [] clears them. */
     ride_services?: RideService[];
+    /** Replaces the hidden maps apps; [] shows them all. */
+    hidden_map_services?: MapsProvider[];
     /** Present with numeric lat/lon pins the home location; present with null
      * lat/lon clears it; absent leaves the pin unchanged. */
     home_coords?: { lat: number | null; lon: number | null };

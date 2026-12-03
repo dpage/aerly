@@ -108,12 +108,27 @@ describe('FeaturesSection', () => {
     expect(h.setHiddenFeatures).toHaveBeenLastCalledWith({ ride_services: ['uber'] });
   });
 
+  it('shows every maps app by default and hides or restores one, keeping the rest', async () => {
+    const { unmount } = render(<FeaturesSection />);
+    expect(screen.getByRole('checkbox', { name: /show apple maps/i })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /show waze/i }));
+    expect(h.setHiddenFeatures).toHaveBeenCalledWith({ hidden_map_services: ['waze'] });
+    unmount();
+
+    h.state.me = user({ hidden_map_services: ['apple', 'waze'] });
+    render(<FeaturesSection />);
+    expect(screen.getByRole('checkbox', { name: /show google maps/i })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /show apple maps/i }));
+    expect(h.setHiddenFeatures).toHaveBeenLastCalledWith({ hidden_map_services: ['waze'] });
+  });
+
   it('holds the ride checkboxes disabled until a save settles', async () => {
     let settle!: () => void;
     h.setHiddenFeatures.mockReturnValueOnce(new Promise<void>((r) => (settle = r)));
     render(<FeaturesSection />);
     await userEvent.click(screen.getByRole('checkbox', { name: /show uber/i }));
     expect(screen.getByRole('checkbox', { name: /show lyft/i })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /show waze/i })).toBeDisabled();
     settle();
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /show lyft/i })).toBeEnabled());
   });
