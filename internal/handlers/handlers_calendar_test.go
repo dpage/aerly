@@ -427,6 +427,59 @@ func TestExportTripICS(t *testing.T) {
 	}
 }
 
+// TestEmptyTripICS: a dated trip with nothing booked shows as its all-day
+// banner in the export and in the owner's me and trip feeds.
+func TestEmptyTripICS(t *testing.T) {
+	e := setup(t, nil, calCfg())
+	owner := e.user(t, "empty-owner", false)
+	trip := seedTrip(t, e, owner)
+	if _, err := e.pool.Exec(context.Background(),
+		`UPDATE trips SET name = 'Template', starts_on = '2026-10-01', ends_on = '2026-10-03' WHERE id = $1`,
+		trip); err != nil {
+		t.Fatalf("date trip: %v", err)
+	}
+	undated := seedTrip(t, e, owner)
+	meTok, _ := e.store.CalendarToken(context.Background(), owner, "me", 0)
+	tripTok, _ := e.store.CalendarToken(context.Background(), owner, "trip", trip)
+
+	want := []string{
+		"UID:trip-" + itoa(trip) + "@aerly",
+		"SUMMARY:Template",
+		"DTSTART;VALUE=DATE:20261001",
+		"DTEND;VALUE=DATE:20261004",
+	}
+	check := func(name string, w *httptest.ResponseRecorder) {
+		t.Helper()
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body.String())
+		}
+		body := w.Body.String()
+		for _, m := range want {
+			if !strings.Contains(body, m) {
+				t.Errorf("%s missing %q:\n%s", name, m, body)
+			}
+		}
+		if strings.Contains(body, "UID:trip-"+itoa(undated)+"@aerly") {
+			t.Errorf("%s banded the undated trip:\n%s", name, body)
+		}
+	}
+	check("export", e.req(t, "GET", "/api/trips/"+itoa(trip)+"/export.ics", nil, owner))
+	check("me feed", rawGet(e, "/api/calendar/me.ics?token="+meTok.Token))
+	check("trip feed", rawGet(e, "/api/calendar/trip/"+itoa(trip)+".ics?token="+tripTok.Token))
+
+	// A stranger's me feed never carries the owner's empty trip.
+	stranger := e.user(t, "empty-stranger", false)
+	strTok, _ := e.store.CalendarToken(context.Background(), stranger, "me", 0)
+	if body := rawGet(e, "/api/calendar/me.ics?token="+strTok.Token).Body.String(); strings.Contains(body, "Template") {
+		t.Errorf("stranger me feed leaked the empty trip:\n%s", body)
+	}
+	// Nor does a trip token for a trip they can't view (e.g. access since revoked).
+	strTripTok, _ := e.store.CalendarToken(context.Background(), stranger, "trip", trip)
+	if body := rawGet(e, "/api/calendar/trip/"+itoa(trip)+".ics?token="+strTripTok.Token).Body.String(); strings.Contains(body, "Template") {
+		t.Errorf("stranger trip feed leaked the empty trip:\n%s", body)
+	}
+}
+
 // TestExportTripPDF: the session-authed PDF itinerary downloads the viewer's
 // visible plans as a PDF attachment, hides plans the viewer can't see, names the
 // file after the trip, honours the caller's A4/Letter preference, and 404s a

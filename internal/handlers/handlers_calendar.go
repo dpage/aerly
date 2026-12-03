@@ -35,7 +35,12 @@ func (a *API) calendarMe(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	writeICS(w, "Aerly", events, true)
+	trips, err := a.Store.CalendarTripsForUser(r.Context(), info.UserID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeICS(w, "Aerly", events, true, trips...)
 }
 
 // calendarFriends serves the companion feed to calendarMe: the plans friends
@@ -71,7 +76,21 @@ func (a *API) calendarTrip(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	writeICS(w, "Aerly Trip", events, true)
+	var trips []*store.Trip
+	if ok, err := a.Store.CanViewTrip(r.Context(), id, info.UserID); err != nil {
+		serverError(w, err)
+		return
+	} else if ok {
+		trip, err := a.Store.TripByID(r.Context(), id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			serverError(w, err)
+			return
+		}
+		if trip != nil {
+			trips = append(trips, trip)
+		}
+	}
+	writeICS(w, "Aerly Trip", events, true, trips...)
 }
 
 func (a *API) calendarPlan(w http.ResponseWriter, r *http.Request) {
@@ -152,8 +171,8 @@ func parseICSPathID(path, prefix string) (int64, bool) {
 	return id, true
 }
 
-func writeICS(w http.ResponseWriter, calName string, events []*store.CalendarEvent, tripBands bool) {
-	body := renderICS(calName, events, tripBands)
+func writeICS(w http.ResponseWriter, calName string, events []*store.CalendarEvent, tripBands bool, trips ...*store.Trip) {
+	body := renderICS(calName, events, tripBands, trips...)
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(body))
@@ -192,7 +211,7 @@ func (a *API) exportTrip(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	body := renderICS(trip.Name, events, true)
+	body := renderICS(trip.Name, events, true, trip)
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition",
 		`attachment; filename="`+downloadFilename(trip.Name, "ics")+`"`)

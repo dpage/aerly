@@ -364,6 +364,59 @@ func TestCalendarMeFeedScopedToOwnTrips(t *testing.T) {
 	}
 }
 
+// TestCalendarTripsForUser: the me feed's trip list is the viewer's own dated
+// trips (created or as a trip passenger), with or without plans; undated trips
+// and a friend's trip merely shared with them are left out.
+func TestCalendarTripsForUser(t *testing.T) {
+	s := newStore(t)
+	if s == nil {
+		return
+	}
+	viewer := mkUser(t, s)
+	friend := mkUser(t, s)
+	befriendStore(t, s, viewer, friend)
+
+	own := mkTrip(t, s, viewer)
+	undated := mkTrip(t, s, viewer)
+	pax := mkTrip(t, s, friend)
+	shared := mkTrip(t, s, friend)
+	addMember(t, s, shared, viewer, "viewer")
+	if _, err := s.pool.Exec(ctx,
+		`UPDATE trips SET starts_on = '2026-10-01', ends_on = '2026-10-03' WHERE id = ANY($1)`,
+		[]int64{own, pax, shared}); err != nil {
+		t.Fatalf("date trips: %v", err)
+	}
+	if _, err := s.pool.Exec(ctx,
+		`INSERT INTO trip_passengers (trip_id, user_id) VALUES ($1, $2)`, pax, viewer); err != nil {
+		t.Fatalf("trip passenger: %v", err)
+	}
+
+	trips, err := s.CalendarTripsForUser(ctx, viewer)
+	if err != nil {
+		t.Fatalf("CalendarTripsForUser: %v", err)
+	}
+	got := map[int64]*Trip{}
+	for _, tr := range trips {
+		got[tr.ID] = tr
+	}
+	if tr := got[own]; tr == nil || tr.StartsOn == nil || tr.EndsOn == nil {
+		t.Errorf("own dated trip missing or undated: %+v", tr)
+	}
+	if got[pax] == nil {
+		t.Errorf("trip-passenger trip %d missing", pax)
+	}
+	if got[undated] != nil || got[shared] != nil {
+		t.Errorf("unexpected trips: undated=%v shared=%v", got[undated] != nil, got[shared] != nil)
+	}
+
+	if _, err := s.pool.Exec(ctx, `DROP TABLE trip_passengers CASCADE`); err != nil {
+		t.Fatalf("drop: %v", err)
+	}
+	if _, err := s.CalendarTripsForUser(ctx, viewer); err == nil {
+		t.Error("CalendarTripsForUser with a missing table should error")
+	}
+}
+
 // TestCalendarFriendsFeedExcludesTripPassengerAndHidden: the friends feed
 // honours the same two gates as the rest of the calendar layer — a trip the
 // viewer is a trip-level passenger on belongs to their own feed, not this one,
