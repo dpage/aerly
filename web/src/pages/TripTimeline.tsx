@@ -675,11 +675,16 @@ function PartCard({
   // start point — the airport, hotel, venue…), by coordinates when we have them
   // and by address/label otherwise. The maps app supplies the current location
   // as the origin, so no device GPS is needed.
-  const directionsTarget = {
-    lat: part.start_lat,
-    lon: part.start_lon,
-    query: part.start_address || part.start_label,
-  };
+  // A band's Return tile routes to the drop-off (a one-way hire's other
+  // depot) when one was captured, keeping its coordinates and address together
+  // and falling back to the start, as bandEdgeField does for the text.
+  const useEnd =
+    edge === 'last' &&
+    ((part.end_lat != null && part.end_lon != null) ||
+      (part.end_address || part.end_label || '').trim() !== '');
+  const directionsTarget = useEnd
+    ? { lat: part.end_lat, lon: part.end_lon, query: part.end_address || part.end_label }
+    : { lat: part.start_lat, lon: part.start_lon, query: part.start_address || part.start_label };
   const canRoute = canRouteTo(directionsTarget);
   // Ride services the user has opted in to, each with its link; a service
   // that can't route to this plan (no coordinates) is left out of the menu.

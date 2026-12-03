@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Checkbox, FormControlLabel, FormGroup, Stack, Typography } from '@mui/material';
 
 import type { RideService } from '../api/types';
@@ -19,6 +20,10 @@ export default function FeaturesSection() {
   const hideExplore = me?.hide_explore ?? false;
   const hideMaps = me?.hide_maps ?? false;
   const rideServices = me?.ride_services ?? [];
+  // Each ride checkbox sends the whole list, built from `me`, which only
+  // updates once a save returns; hold them disabled until then so a quick
+  // second tick can't overwrite the first with a list that lacks it.
+  const [ridePending, setRidePending] = useState(false);
 
   const save = async (patch: {
     hide_explore?: boolean;
@@ -81,13 +86,15 @@ export default function FeaturesSection() {
             control={
               <Checkbox
                 checked={rideServices.includes(r.value)}
-                onChange={(e) =>
+                disabled={ridePending}
+                onChange={(e) => {
+                  setRidePending(true);
                   void save({
                     ride_services: e.target.checked
                       ? [...rideServices, r.value]
                       : rideServices.filter((v) => v !== r.value),
-                  })
-                }
+                  }).finally(() => setRidePending(false));
+                }}
               />
             }
             label={`Show ${r.label}`}

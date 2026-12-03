@@ -1741,6 +1741,41 @@ describe('TripTimeline', () => {
       expect(screen.queryByRole('menuitem', { name: /lyft/i })).not.toBeInTheDocument();
     });
 
+    it("routes a one-way hire's Return tile to the drop-off, not the pickup", async () => {
+      state.me = { ride_services: ['uber'] };
+      state.currentTrip = tripWith([
+        plan(
+          [
+            part({
+              id: 12,
+              plan_id: 4,
+              type: 'vehicle_hire',
+              starts_at: '2026-09-09T15:30:00Z',
+              effective_at: '2026-09-09T15:30:00Z',
+              ends_at: '2026-09-11T14:00:00Z',
+              start_label: 'Geneva Airport',
+              end_label: 'Lyon Part-Dieu',
+              start_lat: 46.23,
+              start_lon: 6.1,
+              end_lat: 45.76,
+              end_lon: 4.86,
+            }),
+          ],
+          { id: 4, type: 'vehicle_hire', title: 'Hire car' },
+        ),
+      ]);
+      renderTimeline();
+      const returnTile = screen.getByTestId('part-card-12-last');
+      await userEvent.click(within(returnTile).getByRole('button', { name: /directions/i }));
+      expect(await screen.findByRole('menuitem', { name: /google maps/i })).toHaveAttribute(
+        'href',
+        'https://www.google.com/maps/dir/?api=1&destination=45.76,4.86',
+      );
+      expect(screen.getByRole('menuitem', { name: /uber/i }).getAttribute('href')).toContain(
+        'dropoff%5Blatitude%5D=45.76',
+      );
+    });
+
     it('leaves ride services out when the plan has no coordinates', async () => {
       state.me = { ride_services: ['uber', 'lyft'] };
       state.currentTrip = tripWith([
