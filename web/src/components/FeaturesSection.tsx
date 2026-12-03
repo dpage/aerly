@@ -1,5 +1,7 @@
 import { Checkbox, FormControlLabel, FormGroup, Stack, Typography } from '@mui/material';
 
+import type { RideService } from '../api/types';
+import { RIDE_SERVICES } from '../lib/directions';
 import { errorMessage } from '../state/helpers';
 import { useStore } from '../state/store';
 
@@ -16,8 +18,13 @@ export default function FeaturesSection() {
 
   const hideExplore = me?.hide_explore ?? false;
   const hideMaps = me?.hide_maps ?? false;
+  const rideServices = me?.ride_services ?? [];
 
-  const save = async (patch: { hide_explore?: boolean; hide_maps?: boolean }) => {
+  const save = async (patch: {
+    hide_explore?: boolean;
+    hide_maps?: boolean;
+    ride_services?: RideService[];
+  }) => {
     try {
       await setHiddenFeatures(patch);
     } catch (err) {
@@ -60,6 +67,32 @@ export default function FeaturesSection() {
         <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
           Removes the trip Map tab and the Tracker. The map inside Explore is unaffected.
         </Typography>
+      </FormGroup>
+      <Typography variant="subtitle2">Ride services</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: -1.5 }}>
+        Add a ride service to a plan&rsquo;s Directions menu, to book a ride from where you are to
+        the plan&rsquo;s location. Aerly can&rsquo;t tell whether a service operates there, so only
+        tick the ones you use.
+      </Typography>
+      <FormGroup>
+        {RIDE_SERVICES.map((r) => (
+          <FormControlLabel
+            key={r.value}
+            control={
+              <Checkbox
+                checked={rideServices.includes(r.value)}
+                onChange={(e) =>
+                  void save({
+                    ride_services: e.target.checked
+                      ? [...rideServices, r.value]
+                      : rideServices.filter((v) => v !== r.value),
+                  })
+                }
+              />
+            }
+            label={`Show ${r.label}`}
+          />
+        ))}
       </FormGroup>
     </Stack>
   );

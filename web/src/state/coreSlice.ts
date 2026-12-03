@@ -9,6 +9,7 @@ import type {
   InviteUserInput,
   Notifications,
   PaperSize,
+  RideService,
   UpdateUserInput,
   User,
 } from '../api/types';
@@ -104,7 +105,11 @@ export interface CoreSlice {
   setPaperSize: (paperSize: PaperSize) => Promise<void>;
   setHomeTz: (tz: string) => Promise<void>;
   /** Update the feature-hiding preferences (hide_explore / hide_maps). */
-  setHiddenFeatures: (patch: { hide_explore?: boolean; hide_maps?: boolean }) => Promise<void>;
+  setHiddenFeatures: (patch: {
+    hide_explore?: boolean;
+    hide_maps?: boolean;
+    ride_services?: RideService[];
+  }) => Promise<void>;
   refreshAutoShares: () => Promise<void>;
   setAutoShare: (userId: number, role: AutoShareRole) => Promise<void>;
   removeAutoShare: (userId: number) => Promise<void>;

@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 	"testing"
+
+	"github.com/dpage/aerly/internal/api"
 )
 
 // TestUpdateMeHomeCoords: the pinned home coordinates round-trip through
@@ -131,6 +133,41 @@ func TestUpdateMeHiddenFeatures(t *testing.T) {
 	me = decodeBody[map[string]any](t, w)
 	if me["hide_explore"] == true {
 		t.Errorf("hide_explore should be cleared: %v", me)
+	}
+}
+
+// TestUpdateMeRideServices: the ride-service opt-ins round-trip through PATCH
+// /api/me, duplicates collapse, unknown keys are a 400, an absent field leaves
+// the list alone and [] clears it.
+func TestUpdateMeRideServices(t *testing.T) {
+	e := setup(t, nil, nil)
+	uid := e.user(t, "rideprefs", false)
+
+	w := e.req(t, "PATCH", "/api/me", map[string]any{"ride_services": []string{"lyft", "uber", "lyft"}}, uid)
+	if w.Code != http.StatusOK {
+		t.Fatalf("set ride_services = %d %s", w.Code, w.Body.String())
+	}
+	got := decodeBody[api.UserDTO](t, w).RideServices
+	if len(got) != 2 || got[0] != "lyft" || got[1] != "uber" {
+		t.Errorf("ride_services = %v, want [lyft uber]", got)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]any{"ride_services": []string{"uber", "bolt"}}, uid)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("unknown service = %d, want 400", w.Code)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]bool{"hide_maps": true}, uid)
+	if got := decodeBody[api.UserDTO](t, w).RideServices; len(got) != 2 {
+		t.Errorf("absent field changed the list: %v", got)
+	}
+
+	w = e.req(t, "PATCH", "/api/me", map[string]any{"ride_services": []string{}}, uid)
+	if w.Code != http.StatusOK {
+		t.Fatalf("clear ride_services = %d %s", w.Code, w.Body.String())
+	}
+	if got := decodeBody[api.UserDTO](t, w).RideServices; len(got) != 0 {
+		t.Errorf("ride_services should be cleared: %v", got)
 	}
 }
 

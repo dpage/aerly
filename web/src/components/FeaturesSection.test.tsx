@@ -87,4 +87,24 @@ describe('FeaturesSection', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /hide explore/i }));
     await waitFor(() => expect(h.setError).toHaveBeenCalledWith('boom'));
   });
+
+  it('leaves ride services off by default and ticks the stored ones', () => {
+    render(<FeaturesSection />);
+    expect(screen.getByRole('checkbox', { name: /show uber/i })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /show lyft/i })).not.toBeChecked();
+  });
+
+  it('adds and removes a ride service, keeping the others', async () => {
+    h.state.me = user({ ride_services: ['lyft'] });
+    const { unmount } = render(<FeaturesSection />);
+    expect(screen.getByRole('checkbox', { name: /show lyft/i })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /show uber/i }));
+    expect(h.setHiddenFeatures).toHaveBeenCalledWith({ ride_services: ['lyft', 'uber'] });
+    unmount();
+
+    h.state.me = user({ ride_services: ['lyft', 'uber'] });
+    render(<FeaturesSection />);
+    await userEvent.click(screen.getByRole('checkbox', { name: /show lyft/i }));
+    expect(h.setHiddenFeatures).toHaveBeenLastCalledWith({ ride_services: ['uber'] });
+  });
 });

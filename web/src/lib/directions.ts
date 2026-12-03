@@ -3,6 +3,10 @@
 // the origin from the device's own current location, so there's no need for the
 // browser Geolocation API (and no permission prompt).
 
+import type { RideService } from '../api/types';
+
+export type { RideService };
+
 export type MapsProvider = 'apple' | 'google' | 'waze';
 
 /** Where to route to. Coordinates are preferred (unambiguous); the text query
@@ -51,5 +55,42 @@ export function directionsUrl(provider: MapsProvider, t: DirectionsTarget): stri
       return useCoords
         ? `https://waze.com/ul?ll=${coords}&navigate=yes`
         : `https://waze.com/ul?q=${q}&navigate=yes`;
+  }
+}
+
+/** The ride-hailing services a user can opt in to (Preferences > Features), in
+ * menu order. The keys must match rideServiceKeys in internal/handlers/me.go.
+ * Off by default: neither service offers a coverage check we can use, so a
+ * link is only shown to someone who has said they use that service. */
+export const RIDE_SERVICES: { value: RideService; label: string }[] = [
+  { value: 'uber', label: 'Uber' },
+  { value: 'lyft', label: 'Lyft' },
+];
+
+/** Build a ride-request link with the target as the drop-off and the pickup
+ * left to the rider's current location. Both services need coordinates, so
+ * this returns null without them. Formats:
+ * - Uber: the m.uber.com form in Uber's "Migrating from the Widget" guide
+ *   (developer.uber.com/docs/riders/ride-requests/tutorials/widget/migration-to-deep-links).
+ * - Lyft: the web form built by LyftDeepLink.swift in Lyft's official iOS SDK
+ *   (github.com/lyft/lyft-iOS-sdk); id=lyft is the standard ride type. */
+export function rideUrl(service: RideService, t: DirectionsTarget): string | null {
+  if (!hasCoords(t)) return null;
+  const params = new URLSearchParams();
+  switch (service) {
+    case 'uber': {
+      params.set('action', 'setPickup');
+      params.set('pickup', 'my_location');
+      params.set('dropoff[latitude]', String(t.lat));
+      params.set('dropoff[longitude]', String(t.lon));
+      const name = (t.query ?? '').trim();
+      if (name) params.set('dropoff[formatted_address]', name);
+      return `https://m.uber.com/?${params.toString()}`;
+    }
+    case 'lyft':
+      params.set('id', 'lyft');
+      params.set('destination[latitude]', String(t.lat));
+      params.set('destination[longitude]', String(t.lon));
+      return `https://ride.lyft.com/u?${params.toString()}`;
   }
 }

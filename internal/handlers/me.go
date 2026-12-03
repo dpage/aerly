@@ -31,6 +31,10 @@ type updateMeReq struct {
 	HomeCoords *homeCoordsReq `json:"home_coords"`
 	// HomeTZ is the user's home IANA zone. Absent leaves it unchanged; "" clears it.
 	HomeTZ *string `json:"home_tz"`
+	// RideServices replaces the user's opted-in ride-hailing services. Absent
+	// leaves it unchanged; [] clears it. Only keys in rideServiceKeys are
+	// accepted.
+	RideServices *[]string `json:"ride_services"`
 }
 
 type homeCoordsReq struct {
@@ -47,6 +51,11 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.PaperSize != nil && *in.PaperSize != "a4" && *in.PaperSize != "letter" {
 		writeError(w, http.StatusBadRequest, "Paper size must be \"a4\" or \"letter\".")
+		return
+	}
+	rideServices, ok := normaliseRideServices(in.RideServices)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Unknown ride service.")
 		return
 	}
 	if in.HomeTZ != nil && *in.HomeTZ != "" && !timing.ValidZone(*in.HomeTZ) {
@@ -67,18 +76,45 @@ func (a *API) updateMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	u, err := a.Store.UpdateUser(r.Context(), me.ID, store.UpdateUserPayload{
-		HomeAddress: in.HomeAddress,
-		PaperSize:   in.PaperSize,
-		HideExplore: in.HideExplore,
-		HideMaps:    in.HideMaps,
-		SetHome:     in.HomeCoords != nil,
-		HomeLat:     homeLat,
-		HomeLon:     homeLon,
-		HomeTZ:      in.HomeTZ,
+		HomeAddress:  in.HomeAddress,
+		PaperSize:    in.PaperSize,
+		HideExplore:  in.HideExplore,
+		HideMaps:     in.HideMaps,
+		SetHome:      in.HomeCoords != nil,
+		HomeLat:      homeLat,
+		HomeLon:      homeLon,
+		HomeTZ:       in.HomeTZ,
+		RideServices: rideServices,
 	})
 	if err != nil {
 		handleStoreErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, api.ToSelfUserDTO(u))
+}
+
+// rideServiceKeys are the ride-hailing services the web client can build a
+// Directions link for. It must match RIDE_SERVICES in web/src/lib/directions.ts.
+var rideServiceKeys = map[string]bool{"uber": true, "lyft": true}
+
+// normaliseRideServices validates a requested ride-service list and drops
+// duplicates, keeping the order given. A nil input (field absent) returns nil
+// so the stored list is left unchanged; an empty list returns an empty,
+// non-nil slice so it is cleared. ok is false when a key is unknown.
+func normaliseRideServices(in *[]string) ([]string, bool) {
+	if in == nil {
+		return nil, true
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, k := range *in {
+		if !rideServiceKeys[k] {
+			return nil, false
+		}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out, true
 }

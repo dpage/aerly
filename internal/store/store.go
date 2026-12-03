@@ -41,6 +41,9 @@ type User struct {
 	// map features (the trip Map tab + the global tracker). Both default false.
 	HideExplore bool
 	HideMaps    bool
+	// RideServices lists the ride-hailing services ("uber", "lyft") the user has
+	// opted to see in a plan's Directions menu. Empty by default.
+	RideServices []string
 	// HomeLat / HomeLon are the user's optionally-pinned home coordinates. Nil
 	// when unset; when present they override geocoding of the home address so a
 	// "from home" plan plots exactly. Only ever exposed to the user themselves.

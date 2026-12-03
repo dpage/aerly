@@ -67,7 +67,13 @@ import { fmtGate } from '../lib/gate';
 import { formatCost } from '../lib/format';
 import { isUnlocated } from '../lib/geo';
 import { buildPlanShareText, canShareNatively, sharePlan } from '../lib/share';
-import { MAPS_PROVIDERS, canRouteTo, directionsUrl } from '../lib/directions';
+import {
+  MAPS_PROVIDERS,
+  RIDE_SERVICES,
+  canRouteTo,
+  directionsUrl,
+  rideUrl,
+} from '../lib/directions';
 
 // Accent palette used to visually tie a plan's parts together (PRD §6.2). A
 // plan's parts all share the same accent stripe and connector, so a return
@@ -601,6 +607,7 @@ function PartCard({
   const deletePlan = useStore((s) => s.deletePlan);
   const setError = useStore((s) => s.setError);
   const setNotice = useStore((s) => s.setNotice);
+  const rideServices = useStore((s) => s.me?.ride_services);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -674,6 +681,12 @@ function PartCard({
     query: part.start_address || part.start_label,
   };
   const canRoute = canRouteTo(directionsTarget);
+  // Ride services the user has opted in to, each with its link; a service
+  // that can't route to this plan (no coordinates) is left out of the menu.
+  const rideLinks = RIDE_SERVICES.filter((r) => rideServices?.includes(r.value)).flatMap((r) => {
+    const href = rideUrl(r.value, directionsTarget);
+    return href ? [{ ...r, href }] : [];
+  });
 
   const handleDelete = async () => {
     if (!window.confirm(`Delete "${plan.title || planTypeLabel(plan.type)}" from this trip?`))
@@ -997,6 +1010,19 @@ function PartCard({
                   onClick={closeDirections}
                 >
                   {p.label}
+                </MenuItem>
+              ))}
+              {rideLinks.length > 0 && <Divider />}
+              {rideLinks.map((r) => (
+                <MenuItem
+                  key={r.value}
+                  component="a"
+                  href={r.href}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={closeDirections}
+                >
+                  {r.label}
                 </MenuItem>
               ))}
             </Menu>
