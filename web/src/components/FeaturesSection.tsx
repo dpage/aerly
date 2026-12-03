@@ -111,8 +111,9 @@ export default function FeaturesSection() {
       <Typography variant="subtitle2">Ride services</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: -1.5 }}>
         Add a ride service to a plan&rsquo;s Directions menu, to book a ride from where you are to
-        the plan&rsquo;s location. Aerly can&rsquo;t tell whether a service operates there, so only
-        tick the ones you use.
+        the plan&rsquo;s location. The links open the service&rsquo;s app, so they appear on phones
+        and tablets only. Aerly can&rsquo;t tell whether a service operates there, so only tick the
+        ones you use.
       </Typography>
       <FormGroup>
         {RIDE_SERVICES.map((r) => (

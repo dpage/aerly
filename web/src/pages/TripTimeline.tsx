@@ -70,6 +70,7 @@ import { buildPlanShareText, canShareNatively, sharePlan } from '../lib/share';
 import {
   MAPS_PROVIDERS,
   RIDE_SERVICES,
+  isMobileDevice,
   canRouteTo,
   directionsUrl,
   rideUrl,
@@ -692,11 +693,14 @@ function PartCard({
     ? MAPS_PROVIDERS.filter((p) => !hiddenMaps?.includes(p.value))
     : [];
   // Ride services the user has opted in to, each with its link; a service
-  // that can't route to this plan (no coordinates) is left out of the menu.
-  const rideLinks = RIDE_SERVICES.filter((r) => rideServices?.includes(r.value)).flatMap((r) => {
-    const href = rideUrl(r.value, directionsTarget);
-    return href ? [{ ...r, href }] : [];
-  });
+  // that can't route to this plan (no coordinates) is left out of the menu,
+  // and on a desktop, where the links don't work, they all are.
+  const rideLinks = (isMobileDevice() ? RIDE_SERVICES : [])
+    .filter((r) => rideServices?.includes(r.value))
+    .flatMap((r) => {
+      const href = rideUrl(r.value, directionsTarget);
+      return href ? [{ ...r, href }] : [];
+    });
   // No entries at all (every maps app off, no ride service, or nowhere to
   // route to) means no Directions button.
   const hasDirections = mapApps.length > 0 || rideLinks.length > 0;

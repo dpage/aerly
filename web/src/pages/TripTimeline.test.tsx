@@ -1688,6 +1688,34 @@ describe('TripTimeline', () => {
   });
 
   describe('Directions', () => {
+    // Ride links are offered on phones and tablets only, so these tests run
+    // as an iPhone unless they say otherwise.
+    const desktopUa = navigator.userAgent;
+    const setUserAgent = (ua: string) =>
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: ua });
+    beforeEach(() => setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'));
+    afterEach(() => setUserAgent(desktopUa));
+
+    it('leaves ride services out of the menu on a desktop', async () => {
+      setUserAgent(desktopUa);
+      state.me = { ride_services: ['uber', 'lyft'] };
+      state.currentTrip = tripWith([
+        plan(
+          [part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })],
+          {
+            id: 1,
+            title: 'Flight out',
+          },
+        ),
+      ]);
+      renderTimeline();
+      await userEvent.click(
+        within(screen.getByTestId('part-card-1')).getByRole('button', { name: /directions/i }),
+      );
+      expect(await screen.findByRole('menuitem', { name: /waze/i })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: /uber|lyft/i })).not.toBeInTheDocument();
+    });
+
     it('offers a Directions menu linking each maps app to the plan location', async () => {
       state.currentTrip = tripWith([
         plan(
