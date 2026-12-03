@@ -133,6 +133,8 @@ func (q Query) cacheKey() string {
 		fmt.Fprintf(b, "%.4f,%.4f", q.Bias.Lat, q.Bias.Lon)
 	}
 	b.WriteByte(0)
+	b.WriteString(q.BiasCountry)
+	b.WriteByte(0)
 	b.WriteString(strconv.Itoa(q.Limit))
 	return b.String()
 }
@@ -168,8 +170,15 @@ func (g *Geoapify) Candidates(ctx context.Context, q Query) ([]Candidate, error)
 	if q.CountryCode != "" {
 		vals.Set("filter", "countrycode:"+strings.ToLower(q.CountryCode))
 	}
+	var bias []string // Geoapify ORs biases joined by "|"
 	if q.Bias != nil {
-		vals.Set("bias", fmt.Sprintf("proximity:%v,%v", q.Bias.Lon, q.Bias.Lat))
+		bias = append(bias, fmt.Sprintf("proximity:%v,%v", q.Bias.Lon, q.Bias.Lat))
+	}
+	if q.BiasCountry != "" {
+		bias = append(bias, "countrycode:"+strings.ToLower(q.BiasCountry))
+	}
+	if len(bias) > 0 {
+		vals.Set("bias", strings.Join(bias, "|"))
 	}
 	if q.Type != "" {
 		vals.Set("type", q.Type)

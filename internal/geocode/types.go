@@ -34,6 +34,7 @@ type Query struct {
 	Text        string
 	CountryCode string  // lowercase ISO 3166-1 alpha-2; "" for no filter
 	Bias        *LatLon // soft proximity preference; nil for none
+	BiasCountry string  // soft country preference, lowercase alpha-2; "" for none
 	Type        string  // "amenity" | "street" | "city" | ""; "" for no filter
 	Limit       int     // 0 means DefaultLimit
 }

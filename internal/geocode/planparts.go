@@ -200,7 +200,7 @@ func (r *Resolver) Endpoint(ctx context.Context, partType, address, label, tripC
 			return lat, lon, true
 		}
 	}
-	for _, q := range stationQueries(partType, addr, label) {
+	for _, q := range stationQueries(partType, addr, label, tripCountry) {
 		if lat, lon, ok := r.resolve(ctx, q); ok {
 			return lat, lon, true
 		}
@@ -211,19 +211,22 @@ func (r *Resolver) Endpoint(ctx context.Context, partType, address, label, tripC
 // stationQueries are the lookups for an addressless train or ground endpoint:
 // a train's label as is ("Wien Hbf"), since it names a station, then the
 // label's city ("Bratislava, hl.st." → "Bratislava"). A ground label may be a
-// private pickup point, so only its city is looked up.
-func stationQueries(partType, addr, label string) []Query {
+// private pickup point, so only its city is looked up. A label without a comma
+// names no city apart from the place ("Hilton"), so it gets no city lookup.
+// Both lean towards the trip's country without excluding others.
+func stationQueries(partType, addr, label, tripCountry string) []Query {
 	if (partType != "train" && partType != "ground") || addr != "" ||
 		isGenericLabel(label) || isAirportLabel(label) {
 		return nil
 	}
 	var qs []Query
 	if partType == "train" {
-		qs = append(qs, Query{Text: strings.TrimSpace(label)})
+		qs = append(qs, Query{Text: strings.TrimSpace(label), BiasCountry: tripCountry})
 	}
-	city, _, _ := strings.Cut(label, ",")
-	if city = strings.TrimSpace(city); city != "" {
-		qs = append(qs, Query{Text: city, Type: "city"})
+	if city, _, ok := strings.Cut(label, ","); ok {
+		if city = strings.TrimSpace(city); city != "" {
+			qs = append(qs, Query{Text: city, Type: "city", BiasCountry: tripCountry})
+		}
 	}
 	return qs
 }

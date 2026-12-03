@@ -18,11 +18,11 @@ type stubGeo struct {
 	queries  *[]stubQuery
 }
 
-type stubQuery struct{ q, country, typ string }
+type stubQuery struct{ q, country, typ, bias string }
 
 func (s stubGeo) Candidates(_ context.Context, q Query) ([]Candidate, error) {
 	if s.queries != nil {
-		*s.queries = append(*s.queries, stubQuery{q.Text, q.CountryCode, q.Type})
+		*s.queries = append(*s.queries, stubQuery{q.Text, q.CountryCode, q.Type, q.BiasCountry})
 	}
 	known := s.resolves
 	if q.Type == "city" {
@@ -241,7 +241,7 @@ func TestEndpointSignalPriority(t *testing.T) {
 func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 	var got []stubQuery
 	g := stubGeo{
-		cities:  map[string][2]float64{"Bratislava": {48.15, 17.11}, "Home": {1, 1}, "Melia Benidorm": {2, 2}},
+		cities:  map[string][2]float64{"Bratislava": {48.15, 17.11}, "Home": {1, 1}, "Melia Benidorm": {2, 2}, "Hilton": {3, 3}},
 		queries: &got,
 	}
 	ctx := context.Background()
@@ -250,7 +250,8 @@ func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 		wantOK                bool
 	}{
 		{"train station", "train", "", "Bratislava, hl.st.", true},
-		{"bus stop", "ground", "", "Bratislava", true},
+		{"bus stop", "ground", "", "Bratislava, Mlynské nivy", true},
+		{"ground label without a city", "ground", "", "Hilton", false},
 		{"hotel never", "hotel", "", "Melia Benidorm", false},
 		{"generic label never", "ground", "", "Home", false},
 		{"addressed end never", "train", "Nowhere Addr", "Bratislava, hl.st.", false},
@@ -268,6 +269,9 @@ func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 			for _, q := range got {
 				if q.country != "" {
 					t.Errorf("station lookup %q filtered by country %q: a trip may cross borders", q.q, q.country)
+				}
+				if q.typ == "city" && q.bias != "sk" {
+					t.Errorf("station lookup %q biased to %q, want the trip's country", q.q, q.bias)
 				}
 			}
 		})
