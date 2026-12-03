@@ -94,6 +94,9 @@ type UserDTO struct {
 	// RideServices lists the ride-hailing services the user has opted in to
 	// for Directions links. Self-only, like the feature-hiding preferences.
 	RideServices []string `json:"ride_services,omitempty"`
+	// HiddenMapServices lists the maps apps the user has turned off in the
+	// Directions menu. Self-only, like the other Directions preferences.
+	HiddenMapServices []string `json:"hidden_map_services,omitempty"`
 	// HomeLat / HomeLon are the user's pinned home coordinates (nil when unset).
 	// Self-only, like HomeAddress.
 	HomeLat *float64 `json:"home_lat,omitempty"`
@@ -136,6 +139,7 @@ func ToSelfUserDTO(u *store.User) UserDTO {
 	dto.HomeLon = u.HomeLon
 	dto.HomeTZ = u.HomeTZ
 	dto.RideServices = u.RideServices
+	dto.HiddenMapServices = u.HiddenMapServices
 	return dto
 }
 

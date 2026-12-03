@@ -10,6 +10,7 @@ import type {
   Notifications,
   PaperSize,
   RideService,
+  MapsProvider,
   UpdateUserInput,
   User,
 } from '../api/types';
@@ -109,6 +110,7 @@ export interface CoreSlice {
     hide_explore?: boolean;
     hide_maps?: boolean;
     ride_services?: RideService[];
+    hidden_map_services?: MapsProvider[];
   }) => Promise<void>;
   refreshAutoShares: () => Promise<void>;
   setAutoShare: (userId: number, role: AutoShareRole) => Promise<void>;

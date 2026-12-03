@@ -44,6 +44,9 @@ type User struct {
 	// RideServices lists the ride-hailing services ("uber", "lyft") the user has
 	// opted to see in a plan's Directions menu. Empty by default.
 	RideServices []string
+	// HiddenMapServices lists the maps apps ("apple", "google", "waze") the
+	// user has turned off in a plan's Directions menu. Empty by default.
+	HiddenMapServices []string
 	// HomeLat / HomeLon are the user's optionally-pinned home coordinates. Nil
 	// when unset; when present they override geocoding of the home address so a
 	// "from home" plan plots exactly. Only ever exposed to the user themselves.

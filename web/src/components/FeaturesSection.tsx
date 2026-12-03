@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Checkbox, FormControlLabel, FormGroup, Stack, Typography } from '@mui/material';
 
-import type { RideService } from '../api/types';
-import { RIDE_SERVICES } from '../lib/directions';
+import type { MapsProvider, RideService } from '../api/types';
+import { MAPS_PROVIDERS, RIDE_SERVICES } from '../lib/directions';
 import { errorMessage } from '../state/helpers';
 import { useStore } from '../state/store';
 
@@ -20,21 +20,31 @@ export default function FeaturesSection() {
   const hideExplore = me?.hide_explore ?? false;
   const hideMaps = me?.hide_maps ?? false;
   const rideServices = me?.ride_services ?? [];
-  // Each ride checkbox sends the whole list, built from `me`, which only
-  // updates once a save returns; hold them disabled until then so a quick
+  const hiddenMaps = me?.hidden_map_services ?? [];
+  // Each Directions checkbox sends a whole list, built from `me`, which only
+  // updates once a save returns; hold them all disabled until then so a quick
   // second tick can't overwrite the first with a list that lacks it.
-  const [ridePending, setRidePending] = useState(false);
+  const [listPending, setListPending] = useState(false);
 
   const save = async (patch: {
     hide_explore?: boolean;
     hide_maps?: boolean;
     ride_services?: RideService[];
+    hidden_map_services?: MapsProvider[];
   }) => {
     try {
       await setHiddenFeatures(patch);
     } catch (err) {
       setError(errorMessage(err));
     }
+  };
+
+  const saveList = (patch: {
+    ride_services?: RideService[];
+    hidden_map_services?: MapsProvider[];
+  }) => {
+    setListPending(true);
+    void save(patch).finally(() => setListPending(false));
   };
 
   return (
@@ -73,6 +83,31 @@ export default function FeaturesSection() {
           Removes the trip Map tab and the Tracker. The map inside Explore is unaffected.
         </Typography>
       </FormGroup>
+      <Typography variant="subtitle2">Maps apps</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: -1.5 }}>
+        Choose which maps apps a plan&rsquo;s Directions menu offers.
+      </Typography>
+      <FormGroup>
+        {MAPS_PROVIDERS.map((p) => (
+          <FormControlLabel
+            key={p.value}
+            control={
+              <Checkbox
+                checked={!hiddenMaps.includes(p.value)}
+                disabled={listPending}
+                onChange={(e) =>
+                  saveList({
+                    hidden_map_services: e.target.checked
+                      ? hiddenMaps.filter((v) => v !== p.value)
+                      : [...hiddenMaps, p.value],
+                  })
+                }
+              />
+            }
+            label={`Show ${p.label}`}
+          />
+        ))}
+      </FormGroup>
       <Typography variant="subtitle2">Ride services</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: -1.5 }}>
         Add a ride service to a plan&rsquo;s Directions menu, to book a ride from where you are to
@@ -86,15 +121,14 @@ export default function FeaturesSection() {
             control={
               <Checkbox
                 checked={rideServices.includes(r.value)}
-                disabled={ridePending}
-                onChange={(e) => {
-                  setRidePending(true);
-                  void save({
+                disabled={listPending}
+                onChange={(e) =>
+                  saveList({
                     ride_services: e.target.checked
                       ? [...rideServices, r.value]
                       : rideServices.filter((v) => v !== r.value),
-                  }).finally(() => setRidePending(false));
-                }}
+                  })
+                }
               />
             }
             label={`Show ${r.label}`}
