@@ -67,7 +67,13 @@ import { fmtGate } from '../lib/gate';
 import { formatCost } from '../lib/format';
 import { isUnlocated } from '../lib/geo';
 import { buildPlanShareText, canShareNatively, sharePlan } from '../lib/share';
-import { MAPS_PROVIDERS, canRouteTo, directionsUrl } from '../lib/directions';
+import {
+  MAPS_PROVIDERS,
+  RIDE_SERVICES,
+  canRouteTo,
+  directionsUrl,
+  rideUrl,
+} from '../lib/directions';
 
 // Accent palette used to visually tie a plan's parts together (PRD §6.2). A
 // plan's parts all share the same accent stripe and connector, so a return
@@ -601,6 +607,7 @@ function PartCard({
   const deletePlan = useStore((s) => s.deletePlan);
   const setError = useStore((s) => s.setError);
   const setNotice = useStore((s) => s.setNotice);
+  const rideServices = useStore((s) => s.me?.ride_services);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -668,12 +675,23 @@ function PartCard({
   // start point — the airport, hotel, venue…), by coordinates when we have them
   // and by address/label otherwise. The maps app supplies the current location
   // as the origin, so no device GPS is needed.
-  const directionsTarget = {
-    lat: part.start_lat,
-    lon: part.start_lon,
-    query: part.start_address || part.start_label,
-  };
+  // A band's Return tile routes to the drop-off (a one-way hire's other
+  // depot) when one was captured, keeping its coordinates and address together
+  // and falling back to the start, as bandEdgeField does for the text.
+  const useEnd =
+    edge === 'last' &&
+    ((part.end_lat != null && part.end_lon != null) ||
+      (part.end_address || part.end_label || '').trim() !== '');
+  const directionsTarget = useEnd
+    ? { lat: part.end_lat, lon: part.end_lon, query: part.end_address || part.end_label }
+    : { lat: part.start_lat, lon: part.start_lon, query: part.start_address || part.start_label };
   const canRoute = canRouteTo(directionsTarget);
+  // Ride services the user has opted in to, each with its link; a service
+  // that can't route to this plan (no coordinates) is left out of the menu.
+  const rideLinks = RIDE_SERVICES.filter((r) => rideServices?.includes(r.value)).flatMap((r) => {
+    const href = rideUrl(r.value, directionsTarget);
+    return href ? [{ ...r, href }] : [];
+  });
 
   const handleDelete = async () => {
     if (!window.confirm(`Delete "${plan.title || planTypeLabel(plan.type)}" from this trip?`))
@@ -997,6 +1015,19 @@ function PartCard({
                   onClick={closeDirections}
                 >
                   {p.label}
+                </MenuItem>
+              ))}
+              {rideLinks.length > 0 && <Divider />}
+              {rideLinks.map((r) => (
+                <MenuItem
+                  key={r.value}
+                  component="a"
+                  href={r.href}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={closeDirections}
+                >
+                  {r.label}
                 </MenuItem>
               ))}
             </Menu>

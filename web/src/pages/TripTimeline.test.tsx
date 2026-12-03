@@ -19,6 +19,7 @@ vi.mock('../lib/showExternalPlans', async () => {
 
 const state = {
   currentTrip: null as (Trip & { plans: Plan[] }) | null,
+  me: null as { ride_services?: ('uber' | 'lyft')[] } | null,
   deletePlan: vi.fn(async () => {}),
   setError: vi.fn(),
   setNotice: vi.fn(),
@@ -144,6 +145,7 @@ function dayBlockFor(header: RegExp): HTMLElement {
 
 beforeEach(() => {
   state.currentTrip = null;
+  state.me = null;
   ext.initial = false;
   vi.clearAllMocks();
 });
@@ -1718,6 +1720,83 @@ describe('TripTimeline', () => {
         expect(screen.queryByRole('menuitem', { name: /google maps/i })).not.toBeInTheDocument(),
       );
       expect(within(card).queryByRole('button', { name: /^Edit$/i })).not.toBeInTheDocument();
+    });
+
+    it('adds only the ride services the user opted in to', async () => {
+      state.me = { ride_services: ['uber'] };
+      state.currentTrip = tripWith([
+        plan(
+          [part({ id: 1, plan_id: 1, start_lat: 48.11, start_lon: 16.57, start_label: 'VIE' })],
+          {
+            id: 1,
+            title: 'Flight out',
+          },
+        ),
+      ]);
+      renderTimeline();
+      const card = screen.getByTestId('part-card-1');
+      await userEvent.click(within(card).getByRole('button', { name: /directions/i }));
+      const uber = await screen.findByRole('menuitem', { name: /uber/i });
+      expect(uber.getAttribute('href')).toMatch(/^https:\/\/m\.uber\.com\/\?action=setPickup/);
+      expect(screen.queryByRole('menuitem', { name: /lyft/i })).not.toBeInTheDocument();
+    });
+
+    it("routes a one-way hire's Return tile to the drop-off, not the pickup", async () => {
+      state.me = { ride_services: ['uber'] };
+      state.currentTrip = tripWith([
+        plan(
+          [
+            part({
+              id: 12,
+              plan_id: 4,
+              type: 'vehicle_hire',
+              starts_at: '2026-09-09T15:30:00Z',
+              effective_at: '2026-09-09T15:30:00Z',
+              ends_at: '2026-09-11T14:00:00Z',
+              start_label: 'Geneva Airport',
+              end_label: 'Lyon Part-Dieu',
+              start_lat: 46.23,
+              start_lon: 6.1,
+              end_lat: 45.76,
+              end_lon: 4.86,
+            }),
+          ],
+          { id: 4, type: 'vehicle_hire', title: 'Hire car' },
+        ),
+      ]);
+      renderTimeline();
+      const returnTile = screen.getByTestId('part-card-12-last');
+      await userEvent.click(within(returnTile).getByRole('button', { name: /directions/i }));
+      expect(await screen.findByRole('menuitem', { name: /google maps/i })).toHaveAttribute(
+        'href',
+        'https://www.google.com/maps/dir/?api=1&destination=45.76,4.86',
+      );
+      expect(screen.getByRole('menuitem', { name: /uber/i }).getAttribute('href')).toContain(
+        'dropoff%5Blatitude%5D=45.76',
+      );
+    });
+
+    it('leaves ride services out when the plan has no coordinates', async () => {
+      state.me = { ride_services: ['uber', 'lyft'] };
+      state.currentTrip = tripWith([
+        plan(
+          [
+            part({
+              id: 1,
+              plan_id: 1,
+              start_lat: undefined,
+              start_lon: undefined,
+              start_label: 'Somewhere',
+            }),
+          ],
+          { id: 1, title: 'No coords' },
+        ),
+      ]);
+      renderTimeline();
+      const card = screen.getByTestId('part-card-1');
+      await userEvent.click(within(card).getByRole('button', { name: /directions/i }));
+      await screen.findByRole('menuitem', { name: /waze/i });
+      expect(screen.queryByRole('menuitem', { name: /uber|lyft/i })).not.toBeInTheDocument();
     });
 
     it('hides the Directions button when the plan has no location to route to', () => {

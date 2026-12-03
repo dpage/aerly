@@ -50,6 +50,7 @@ import type {
   PushSubscriptionInput,
   PushPrefs,
   PushKind,
+  RideService,
   VersionInfo,
 } from './types';
 
@@ -157,6 +158,8 @@ export const api = {
     home_tz?: string;
     hide_explore?: boolean;
     hide_maps?: boolean;
+    /** Replaces the opted-in ride services; [] clears them. */
+    ride_services?: RideService[];
     /** Present with numeric lat/lon pins the home location; present with null
      * lat/lon clears it; absent leaves the pin unchanged. */
     home_coords?: { lat: number | null; lon: number | null };

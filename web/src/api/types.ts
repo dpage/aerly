@@ -25,8 +25,15 @@ export interface User {
    * (trip Map tab + global tracker). Absent means shown. */
   hide_explore?: boolean;
   hide_maps?: boolean;
+  /** Ride-hailing services the user has opted in to for Directions links
+   * (only on the signed-in user's own record). Absent means none. */
+  ride_services?: RideService[];
   last_login_at?: string;
 }
+
+/** A ride-hailing service a user can opt in to for Directions links; the keys
+ * match rideServiceKeys in internal/handlers/me.go. */
+export type RideService = 'uber' | 'lyft';
 
 /** Page size for the downloadable PDF itinerary. A4 is the default. */
 export type PaperSize = 'a4' | 'letter';
