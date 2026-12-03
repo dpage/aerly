@@ -235,13 +235,23 @@ func TestEndpointSignalPriority(t *testing.T) {
 	}
 }
 
-// An addressless train or ground endpoint named after a station resolves to its
-// city through a city-only lookup; other types, addressed ends and generic
-// labels never take that path.
+// An addressless train or ground endpoint whose label joins two names resolves
+// to its city through a city-only lookup of the whole label, wherever the city
+// sits in it; other types, addressed ends, one-piece and generic labels never
+// take that path.
 func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 	var got []stubQuery
+	bratislava := [2]float64{48.15, 17.11}
 	g := stubGeo{
-		cities:  map[string][2]float64{"Bratislava": {48.15, 17.11}, "Home": {1, 1}, "Melia Benidorm": {2, 2}, "Hilton": {3, 3}},
+		cities: map[string][2]float64{
+			"Bratislava, hl.st.":                    bratislava,
+			"Central Bus Station Nivy, Bratislava":  bratislava,
+			"Bratislava - Central Bus Station Nivy": bratislava,
+			"Nivy (Bratislava)":                     bratislava,
+			"Home":                                  {1, 1},
+			"Melia Benidorm":                        {2, 2},
+			"Hilton":                                {3, 3},
+		},
 		queries: &got,
 	}
 	ctx := context.Background()
@@ -250,8 +260,10 @@ func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 		wantOK                bool
 	}{
 		{"train station", "train", "", "Bratislava, hl.st.", true},
-		{"bus stop", "ground", "", "Bratislava, Mlynské nivy", true},
-		{"ground label without a city", "ground", "", "Hilton", false},
+		{"city after the stop", "ground", "", "Central Bus Station Nivy, Bratislava", true},
+		{"dash separator", "ground", "", "Bratislava - Central Bus Station Nivy", true},
+		{"bracket separator", "ground", "", "Nivy (Bratislava)", true},
+		{"one-piece ground label", "ground", "", "Hilton", false},
 		{"hotel never", "hotel", "", "Melia Benidorm", false},
 		{"generic label never", "ground", "", "Home", false},
 		{"addressed end never", "train", "Nowhere Addr", "Bratislava, hl.st.", false},
@@ -272,6 +284,9 @@ func TestEndpointStationLabelResolvesToCity(t *testing.T) {
 				}
 				if q.typ == "city" && q.bias != "sk" {
 					t.Errorf("station lookup %q biased to %q, want the trip's country", q.q, q.bias)
+				}
+				if q.typ == "city" && q.q != c.label {
+					t.Errorf("city lookup sent %q, want the whole label %q", q.q, c.label)
 				}
 			}
 		})
