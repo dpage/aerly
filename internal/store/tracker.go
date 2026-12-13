@@ -615,7 +615,7 @@ const noArrivalCap = "24 hours"
 // flight_details columns, each prefixed with p ("" or "fd."): the observed
 // touchdown; else the provider's estimate, but only one after the effective
 // departure; else, when the timetable has a real arrival (strictly after its
-// departure), that arrival moved by a non-zero off-block delay; else the
+// departure), that arrival moved later by a positive off-block delay; else the
 // timetabled arrival. It is NULL where Effective reports no arrival at all.
 // The comparisons rely on NULL never satisfying a WHEN, so a missing estimate
 // falls through to the next arm.
@@ -624,7 +624,7 @@ func flightArrivalSQL(p string) string {
 		WHEN ` + p + `actual_in IS NOT NULL THEN ` + p + `actual_in
 		WHEN ` + p + `estimated_in > ` + flightDepartureSQL(p) + ` THEN ` + p + `estimated_in
 		WHEN ` + p + `scheduled_in > ` + p + `scheduled_out
-			AND ` + p + `estimated_out <> ` + p + `scheduled_out
+			AND ` + p + `estimated_out > ` + p + `scheduled_out
 			THEN ` + p + `scheduled_in + (` + p + `estimated_out - ` + p + `scheduled_out)
 		WHEN ` + p + `scheduled_in > ` + p + `scheduled_out THEN ` + p + `scheduled_in
 	END`
@@ -696,8 +696,13 @@ func (s *Store) RefreshFlightPartStatus(ctx context.Context, partID int64) error
 				-- provider has withdrawn no longer claims a delay, so the
 				-- timetable decides again. With no live times this collapses
 				-- to scheduled_out and the behaviour is exactly the
-				-- timetable-only one it replaced.
-				WHEN NOW() >= `+flightDepartureSQL("")+`
+				-- timetable-only one it replaced. An estimate earlier than
+				-- the timetable does not bring the flip forward: airlines
+				-- publish them for flights that still leave on time, so
+				-- until an observed wheels-off says otherwise the timetable
+				-- holds (GREATEST ignores a NULL estimate).
+				WHEN NOW() >= COALESCE(actual_out,
+						GREATEST(estimated_out, scheduled_out))
 					THEN 'Enroute'
 				ELSE 'Scheduled'
 			END,

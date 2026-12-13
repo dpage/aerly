@@ -8,7 +8,7 @@ type Kind string
 const (
 	Actual    Kind = "actual"    // observed: wheels-off or touchdown
 	Estimated Kind = "estimated" // the provider's revised time
-	Derived   Kind = "derived"   // the timetabled arrival moved by the departure delay
+	Derived   Kind = "derived"   // the timetabled arrival moved later by the departure delay
 	Scheduled Kind = "scheduled" // the timetable
 )
 
@@ -56,9 +56,14 @@ func (t Times) Duration() (time.Duration, bool) {
 
 // Effective applies the one rule for a flight's times: actual, then estimated,
 // then (arrival only) the timetable moved by the departure delay, then the
-// timetable. The departure delay is always the off-block estimate's, never
-// wheels-off, which would count taxi time as delay. A floating departure has
-// no delay, because its timetable is digits and not an instant.
+// timetable. Only a real delay moves the arrival: an off-block estimate earlier
+// than the timetable is no sign the flight will leave early (airlines publish
+// them for flights that still go on time), so the arrival stays timetabled
+// rather than being brought forward, and a flight still on stand is not
+// declared Arrived before it lands. The departure delay is always the
+// off-block estimate's, never wheels-off, which would count taxi time as
+// delay. A floating departure has no delay, because its timetable is digits
+// and not an instant.
 func Effective(f FlightTimes) Times {
 	var t Times
 	var delay time.Duration
@@ -97,7 +102,7 @@ func Effective(f FlightTimes) Times {
 		t.Arrival = &End{At: *f.ActualIn, Kind: Actual, Delay: against(*f.ActualIn)}
 	case estIn != nil:
 		t.Arrival = &End{At: *estIn, Kind: Estimated, Delay: against(*estIn)}
-	case timetabled && delay != 0:
+	case timetabled && delay > 0:
 		t.Arrival = &End{At: f.ScheduledIn.Add(delay), Kind: Derived, Delay: delay}
 	case timetabled:
 		t.Arrival = &End{At: f.ScheduledIn, Kind: Scheduled}

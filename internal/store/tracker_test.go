@@ -1322,3 +1322,52 @@ func TestRefreshStatusWithdrawnDepartureEstimate(t *testing.T) {
 		t.Errorf("status = %q, want Enroute on the timetable once the estimate is withdrawn", got)
 	}
 }
+
+// TestRefreshStatusEarlyDepartureEstimate: an off-block estimate earlier than
+// the timetable is not evidence the flight has left (#177). Without an
+// observed wheels-off the flight stays Scheduled until its timetabled
+// departure, and the arrival is not brought forward by the early estimate.
+func TestRefreshStatusEarlyDepartureEstimate(t *testing.T) {
+	s := newStore(t)
+	if s == nil {
+		return
+	}
+	now := time.Now()
+	owner := mkUser(t, s)
+
+	t.Run("an early estimate in the past leaves the flight Scheduled", func(t *testing.T) {
+		part := mkFlightPart(t, s, owner, "XX110", now.Add(30*time.Minute), now.Add(3*time.Hour))
+		estOut := now.Add(-10 * time.Minute)
+		if err := s.RefreshFlightPartDeparture(ctx, part, &estOut, nil); err != nil {
+			t.Fatalf("RefreshFlightPartDeparture: %v", err)
+		}
+		if got := refreshStatus(t, s, part); got != "Scheduled" {
+			t.Errorf("status = %q, want Scheduled until the timetabled departure", got)
+		}
+	})
+
+	t.Run("an observed wheels-off still settles it", func(t *testing.T) {
+		part := mkFlightPart(t, s, owner, "XX111", now.Add(30*time.Minute), now.Add(3*time.Hour))
+		estOut := now.Add(-10 * time.Minute)
+		actOut := now.Add(-5 * time.Minute)
+		if err := s.RefreshFlightPartDeparture(ctx, part, &estOut, &actOut); err != nil {
+			t.Fatalf("RefreshFlightPartDeparture: %v", err)
+		}
+		if got := refreshStatus(t, s, part); got != "Enroute" {
+			t.Errorf("status = %q, want Enroute after an observed early departure", got)
+		}
+	})
+
+	t.Run("an early estimate does not bring the arrival forward", func(t *testing.T) {
+		// Timetabled to land in ten minutes; an estimate an hour early would
+		// have derived an arrival fifty minutes ago.
+		part := mkFlightPart(t, s, owner, "XX112", now.Add(-2*time.Hour), now.Add(10*time.Minute))
+		estOut := now.Add(-3 * time.Hour)
+		if err := s.RefreshFlightPartDeparture(ctx, part, &estOut, nil); err != nil {
+			t.Fatalf("RefreshFlightPartDeparture: %v", err)
+		}
+		if got := refreshStatus(t, s, part); got != "Enroute" {
+			t.Errorf("status = %q, want Enroute until the timetabled arrival", got)
+		}
+	})
+}

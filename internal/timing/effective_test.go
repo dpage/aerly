@@ -190,7 +190,7 @@ func TestEffective(t *testing.T) {
 			},
 			want: Times{
 				Departure:          End{At: out.Add(-10 * time.Minute), Kind: Estimated, Delay: -10 * time.Minute},
-				Arrival:            &End{At: in.Add(-10 * time.Minute), Kind: Derived, Delay: -10 * time.Minute},
+				Arrival:            &End{At: in, Kind: Scheduled},
 				Revised:            true,
 				DroppedEstimatedIn: false,
 			},
