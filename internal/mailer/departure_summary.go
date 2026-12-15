@@ -10,8 +10,9 @@ import (
 )
 
 // delayThreshold is how large the departure delay must be before the summary
-// calls the flight delayed.
-const delayThreshold = 5 * time.Minute
+// calls the flight delayed: 15 minutes, the US DOT and Eurocontrol on-time
+// line, and the same as DELAY_THRESHOLD_MIN on the web tile.
+const delayThreshold = 15 * time.Minute
 
 // rainLikelyPct is the chance of rain from which the push weather line says
 // "rain likely".

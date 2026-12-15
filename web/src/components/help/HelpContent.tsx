@@ -226,7 +226,7 @@ export const HELP_PAGES: HelpPage[] = [
         />
         <FeatureItem
           title="Timeline & map"
-          description="Plans show on the trip's Timeline (grouped by local day) and on the Map tab, which lists every mappable plan in time order beside the map."
+          description="Plans show on the trip's Timeline (grouped by local day) and on the Map tab, which lists every mappable plan in time order beside the map. When a flight's departure or arrival time changes, the new time shows beside the struck-through timetable; a flight is only marked Delayed once its departure is 15 minutes or more behind, the usual industry definition."
         />
         <SectionTitle>Combine or split bookings</SectionTitle>
         <FeatureItem

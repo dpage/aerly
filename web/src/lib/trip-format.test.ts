@@ -643,6 +643,11 @@ describe('flightStatusLabel', () => {
     });
   });
 
+  it('calls 15 minutes late Delayed, and anything less on time', () => {
+    expect(flightStatusLabel(f({}, 14))).toEqual({ label: 'Scheduled', tone: 'normal' });
+    expect(flightStatusLabel(f({}, 15))).toEqual({ label: 'Delayed', tone: 'warning' });
+  });
+
   it('does not call an early departure a delay', () => {
     expect(flightStatusLabel(f({}, -25))).toEqual({
       label: 'Scheduled',
