@@ -451,6 +451,14 @@ export function fmtPartDuration(part: PlanPart): string | null {
   return mins == null ? null : fmtDuration(mins);
 }
 
+/** How late a departure must run before a flight reads as Delayed: 15
+ * minutes, the line the US Department of Transportation and Eurocontrol both
+ * draw for on-time performance. Matches delayThreshold in
+ * internal/mailer/departure_summary.go, so the tile and the departure summary
+ * never disagree. A smaller slip still shows as a revised time beside the
+ * struck-through timetable. */
+export const DELAY_THRESHOLD_MIN = 15;
+
 export interface FlightStatusLabel {
   label: string;
   /** How loudly to say it: 'error' for a journey that is not happening,
@@ -465,8 +473,8 @@ export interface FlightStatusLabel {
  * A flight held on stand through a delay is stored as Scheduled, because the
  * status derivation asks where the aircraft is and the answer is "still here".
  * That is correct and unhelpful: two hours late reading as "Scheduled" tells
- * the traveller nothing. Where the airline has moved the departure later, the
- * line says Delayed instead.
+ * the traveller nothing. Where the airline has moved the departure at least
+ * DELAY_THRESHOLD_MIN later, the line says Delayed instead.
  *
  * Cancelled and Diverted always win, including over a delay, because a journey
  * that is not happening is not merely a late one. Arrived wins over a delay
@@ -479,9 +487,10 @@ export function flightStatusLabel(part: PlanPart): FlightStatusLabel | null {
   if (part.type !== 'flight' || !part.flight) return null;
   const status = part.flight.flight_status?.trim() ?? '';
   if (status === 'Cancelled' || status === 'Diverted') return { label: status, tone: 'error' };
-  // A departure the airline has reported or estimated later than the timetable.
+  // A departure the airline has reported or estimated well after the timetable.
   const sb = startBlockOf(part);
-  const late = (sb.kind === 'estimated' || sb.kind === 'actual') && sb.delay_min > 0;
+  const late =
+    (sb.kind === 'estimated' || sb.kind === 'actual') && sb.delay_min >= DELAY_THRESHOLD_MIN;
   if (status !== 'Arrived' && late) return { label: 'Delayed', tone: 'warning' };
   return status ? { label: status, tone: 'normal' } : null;
 }

@@ -85,10 +85,15 @@ func TestDepartureSummaryHeadline(t *testing.T) {
 	}
 
 	// Under the threshold still counts as on time.
-	in.Departs.At = in.ScheduledOut.Add(4 * time.Minute)
-	in.DepartureDelay = 4 * time.Minute
+	in.Departs.At = in.ScheduledOut.Add(14 * time.Minute)
+	in.DepartureDelay = 14 * time.Minute
 	if !strings.Contains(DepartureSummaryHeadline(in), "is on time") {
-		t.Errorf("4 min late should be on time")
+		t.Errorf("14 min late should be on time")
+	}
+	in.Departs.At = in.ScheduledOut.Add(15 * time.Minute)
+	in.DepartureDelay = 15 * time.Minute
+	if !strings.Contains(DepartureSummaryHeadline(in), "is delayed by 15 min") {
+		t.Errorf("15 min late should be delayed")
 	}
 
 	// Wheels-off a taxi-time after the timetable, with no off-block estimate,
