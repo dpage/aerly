@@ -145,7 +145,9 @@ export default function TripDetail() {
   const canEdit = loaded != null && loaded.my_role !== 'viewer';
   // The Reminders action's icon shows whether this member has opted in, since
   // the switch itself now lives in a dialog rather than on the page (#181).
+  // The icon is decorative, so the accessible name carries the state too.
   const RemindersIcon = loaded?.reminder_opted_in ? NotificationsActiveIcon : NotificationsNoneIcon;
+  const remindersLabel = loaded?.reminder_opted_in ? 'Reminders: on' : 'Reminders: off';
   const datesMismatch = loaded != null && plansOutsideTripDates(loaded, loaded.plans);
   const zoneCount = loaded != null ? countPlansNeedingZone(loaded.plans) : 0;
 
@@ -226,6 +228,7 @@ export default function TripDetail() {
                       Share
                     </MenuItem>
                     <MenuItem
+                      aria-label={remindersLabel}
                       onClick={() => {
                         closeActions();
                         setRemindersOpen(true);
@@ -342,6 +345,7 @@ export default function TripDetail() {
               <Button
                 size="small"
                 startIcon={<RemindersIcon />}
+                aria-label={remindersLabel}
                 onClick={() => setRemindersOpen(true)}
                 sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
               >

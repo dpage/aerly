@@ -12,9 +12,10 @@ import type { Trip } from '../api/types';
 const trip = { id: 7, name: 'Test Trip' } as Trip;
 
 describe('TripRemindersDialog', () => {
-  it('renders nothing when closed', () => {
+  it('shows no dialog when closed but keeps the toggle mounted, so a pending save stays guarded', () => {
     render(<TripRemindersDialog open={false} trip={trip} onClose={() => {}} />);
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('toggle')).toBeInTheDocument();
   });
 
   it('shows the trip reminder toggle and explains the delivery channels', () => {

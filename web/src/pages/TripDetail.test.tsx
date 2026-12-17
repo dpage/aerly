@@ -322,7 +322,7 @@ describe('TripDetail', () => {
     renderDetail();
     expect(screen.queryByRole('checkbox', { name: /reminders/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId('reminders-dialog')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /^reminders$/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^reminders: /i }));
     expect(screen.getByTestId('reminders-dialog')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /close-reminders-dialog/i }));
     expect(screen.queryByTestId('reminders-dialog')).not.toBeInTheDocument();
@@ -331,21 +331,21 @@ describe('TripDetail', () => {
   it('shows the Reminders icon as active when this member has opted in', () => {
     h.state.currentTrip = trip({ reminder_opted_in: true });
     renderDetail();
-    const btn = screen.getByRole('button', { name: /^reminders$/i });
+    const btn = screen.getByRole('button', { name: 'Reminders: on' });
     expect(btn.querySelector('[data-testid="NotificationsActiveOutlinedIcon"]')).not.toBeNull();
   });
 
   it('shows the Reminders icon as inactive when this member has not opted in', () => {
     h.state.currentTrip = trip({ reminder_opted_in: false });
     renderDetail();
-    const btn = screen.getByRole('button', { name: /^reminders$/i });
+    const btn = screen.getByRole('button', { name: 'Reminders: off' });
     expect(btn.querySelector('[data-testid="NotificationsNoneOutlinedIcon"]')).not.toBeNull();
   });
 
   it('offers Reminders to viewers, since the opt-in is their own', () => {
     h.state.currentTrip = trip({ my_role: 'viewer' });
     renderDetail();
-    expect(screen.getByRole('button', { name: /^reminders$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^reminders: /i })).toBeInTheDocument();
   });
 
   it('hides Edit for viewers', () => {
@@ -637,7 +637,7 @@ describe('TripDetail (narrow / mobile)', () => {
     h.state.currentTrip = trip();
     renderDetail();
     await userEvent.click(screen.getByRole('button', { name: /more actions/i }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /reminders/i }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reminders: off' }));
     expect(screen.getByTestId('reminders-dialog')).toBeInTheDocument();
   });
 

@@ -21,7 +21,9 @@ interface Props {
  * (#181). Each member's opt-in is their own, so viewers get it too. */
 export default function TripRemindersDialog({ open, trip, onClose }: Props) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    // keepMounted: the toggle holds the in-flight save's busy flag, and closing
+    // then reopening must not reset it and let a second write race the first.
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" keepMounted>
       <DialogTitle>Reminders</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
