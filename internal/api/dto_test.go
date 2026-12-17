@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,51 +67,6 @@ func TestToPositionDTO(t *testing.T) {
 	d := ToPositionDTO(p)
 	if d.Lat != 1.5 || d.Lon != -2.5 || *d.AltitudeFt != 35000 || !d.IsEstimated {
 		t.Errorf("unexpected dto: %+v", d)
-	}
-}
-
-func TestToFlightDTOFull(t *testing.T) {
-	lat, lon := 51.0, -0.4
-	f := &store.Flight{
-		ID: 7, Ident: "BA286",
-		ScheduledOut: time.Unix(1700000000, 0), ScheduledIn: time.Unix(1700036000, 0),
-		OriginIATA: "LHR", OriginLat: &lat, OriginLon: &lon,
-		DestIATA: "SFO", Status: "Enroute", Notes: "n",
-	}
-	latest := &store.Position{Lat: 10, Lon: 20}
-	track := []*store.Position{{Lat: 1, Lon: 2}, {Lat: 3, Lon: 4}}
-	d := ToFlightDTO(f, []int64{5, 6}, []int64{8}, latest, track)
-	if d.ID != 7 || d.Ident != "BA286" || d.Status != "Enroute" {
-		t.Errorf("unexpected dto: %+v", d)
-	}
-	if len(d.PassengerIDs) != 2 || d.LatestPosition == nil || len(d.Track) != 2 {
-		t.Errorf("nested fields wrong: %+v", d)
-	}
-	if len(d.SharedUserIDs) != 1 || d.SharedUserIDs[0] != 8 {
-		t.Errorf("SharedUserIDs wrong: %v", d.SharedUserIDs)
-	}
-	if d.Track[1].Lat != 3 {
-		t.Errorf("track order wrong")
-	}
-}
-
-func TestToFlightDTONilsAndEmptyTrack(t *testing.T) {
-	f := &store.Flight{ID: 1, Ident: "X1"}
-	d := ToFlightDTO(f, nil, nil, nil, nil)
-	if d.PassengerIDs == nil || len(d.PassengerIDs) != 0 {
-		t.Errorf("nil passengers should become empty slice, got %v", d.PassengerIDs)
-	}
-	if d.SharedUserIDs == nil || len(d.SharedUserIDs) != 0 {
-		t.Errorf("nil shared should become empty slice, got %v", d.SharedUserIDs)
-	}
-	if d.IsPublic {
-		t.Error("IsPublic should default false")
-	}
-	if d.LatestPosition != nil {
-		t.Error("LatestPosition should be nil")
-	}
-	if d.Track != nil {
-		t.Error("Track should be nil when empty")
 	}
 }
 
@@ -188,5 +145,26 @@ func TestToHotelDetailDTOCarriesKind(t *testing.T) {
 	got := ToHotelDetailDTO(&store.HotelDetail{PropertyName: "Test Campsite", Kind: "Campsite"})
 	if got.Kind != "Campsite" {
 		t.Fatalf("Kind = %q, want %q", got.Kind, "Campsite")
+	}
+}
+
+// TestToPlanPartDTOPlaces checks the travel history fields are copied from the
+// store part, and left out of the JSON while unknown.
+func TestToPlanPartDTOPlaces(t *testing.T) {
+	p := &store.PlanPart{ID: 1, PlanID: 2, Type: "hotel", TripID: 3,
+		StartCity: "London", StartCountry: "gb", EndCity: "Paris", EndCountry: "fr"}
+	d := ToPlanPartDTO(p, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	if d.TripID != 3 || d.StartCity != "London" || d.StartCountry != "gb" ||
+		d.EndCity != "Paris" || d.EndCountry != "fr" {
+		t.Errorf("places not copied: %+v", d)
+	}
+	b, err := json.Marshal(ToPlanPartDTO(&store.PlanPart{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"trip_id", "start_city", "start_country", "end_city", "end_country"} {
+		if strings.Contains(string(b), `"`+k+`"`) {
+			t.Errorf("blank %s present in %s", k, b)
+		}
 	}
 }

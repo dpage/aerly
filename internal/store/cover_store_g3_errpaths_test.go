@@ -86,9 +86,12 @@ func TestG3QueryErrorPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("stats", func(t *testing.T) {
-		if _, err := s.MyFlights(cc, 1); err == nil {
-			t.Error("MyFlights: want error")
+	t.Run("travel", func(t *testing.T) {
+		if _, err := s.MyTravelParts(cc, 1); err == nil {
+			t.Error("MyTravelParts: want error")
+		}
+		if _, err := s.TravelTrips(cc, []int64{1}); err == nil {
+			t.Error("TravelTrips: want error")
 		}
 	})
 
