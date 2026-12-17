@@ -122,8 +122,9 @@ func TestPlanPassengerCanOpenTripScoped(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("add passenger = %d %s", w.Code, w.Body.String())
 	}
-	if len(decodeBody[map[string]any](t, w)["passenger_ids"].([]any)) != 1 {
-		t.Error("expected 1 passenger_id")
+	// The new passenger plus the owner, a passenger on the trip they created.
+	if len(decodeBody[map[string]any](t, w)["passenger_ids"].([]any)) != 2 {
+		t.Error("expected 2 passenger_ids")
 	}
 
 	// The passenger can now open the trip detail via the plan-scoped grant.

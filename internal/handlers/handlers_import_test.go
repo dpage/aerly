@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -54,6 +55,12 @@ func TestImportICalCreatesTrip(t *testing.T) {
 	}](t, gw)
 	if len(trip.Plans) != 7 {
 		t.Errorf("trip has %d plans after re-import, want 7", len(trip.Plans))
+	}
+
+	// The importer starts as a passenger on the trip the import created.
+	pax, err := e.store.TripPassengers(context.Background(), res.Trip.ID)
+	if err != nil || len(pax) != 1 || pax[0] != owner {
+		t.Errorf("trip passengers = %v, %v; want [%d]", pax, err, owner)
 	}
 }
 

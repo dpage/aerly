@@ -235,6 +235,21 @@ export default function TripMembersDialog({
     }
   };
 
+  /** The owner's passenger status is separate from their role (issue #196): a
+   * trip's creator starts as a passenger and may take themselves off, e.g. for
+   * a trip booked for someone else, whilst staying the owner. */
+  const setOwnerPassenger = async (userId: number, next: boolean) => {
+    try {
+      if (next) {
+        await addTripPassenger(tripId, userId);
+      } else {
+        await removeTripPassenger(tripId, userId);
+      }
+    } catch (err) {
+      reportError(err);
+    }
+  };
+
   const handleRemove = async (userId: number) => {
     const label = memberLabel(userId);
     if (!window.confirm(`Remove ${label} from this trip?`)) return;
@@ -404,7 +419,14 @@ export default function TripMembersDialog({
                         </Box>
                       </TableCell>
                       <TableCell>
-                        {isOwner || !canManage ? (
+                        {isOwner ? (
+                          <OwnerRoleCell
+                            label={label}
+                            isPassenger={isPassenger}
+                            canToggle={canManage}
+                            onToggle={(next) => void setOwnerPassenger(m.user_id, next)}
+                          />
+                        ) : !canManage ? (
                           <Chip
                             label={isPassenger ? 'passenger' : m.role}
                             size="small"
@@ -478,5 +500,40 @@ export default function TripMembersDialog({
         <Button onClick={() => void handleClose()}>Close</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** The owner row's role cell: the fixed owner role, plus whether the owner is
+ * also travelling as a passenger, which managers can switch. */
+function OwnerRoleCell({
+  label,
+  isPassenger,
+  canToggle,
+  onToggle,
+}: {
+  label: string;
+  isPassenger: boolean;
+  canToggle: boolean;
+  onToggle: (next: boolean) => void;
+}) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Chip label="owner" size="small" variant="outlined" />
+      {canToggle ? (
+        <FormControlLabel
+          control={
+            <Checkbox
+              size="small"
+              checked={isPassenger}
+              onChange={(e) => onToggle(e.target.checked)}
+              inputProps={{ 'aria-label': `${label} is a passenger` }}
+            />
+          }
+          label="Passenger"
+        />
+      ) : (
+        isPassenger && <Chip label="passenger" size="small" variant="outlined" />
+      )}
+    </Box>
   );
 }

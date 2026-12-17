@@ -333,3 +333,55 @@ func TestTripPassengerEndpoints(t *testing.T) {
 		t.Errorf("remove non-passenger = %d, want 404", w.Code)
 	}
 }
+
+// TestCreateTripMakesCreatorPassenger covers issue #196: whoever creates a
+// trip starts as a trip-level passenger, so a plan added afterwards lists
+// them; once they remove themselves they stay the owner, and a plan added
+// after that does not put them back.
+func TestCreateTripMakesCreatorPassenger(t *testing.T) {
+	e := setup(t, nil, nil)
+	owner := e.user(t, "paxdefaultowner", false)
+	tid := newTrip(t, e, owner, "Synthetic trip")
+
+	trip := func() map[string]any {
+		t.Helper()
+		w := e.req(t, "GET", fmt.Sprintf("/api/trips/%d", tid), nil, owner)
+		if w.Code != http.StatusOK {
+			t.Fatalf("get trip = %d %s", w.Code, w.Body.String())
+		}
+		return decodeBody[map[string]any](t, w)
+	}
+	addPlan := func(title string) []any {
+		t.Helper()
+		w := e.req(t, "POST", fmt.Sprintf("/api/trips/%d/plans", tid), map[string]any{
+			"type": "dining", "title": title,
+			"parts": []map[string]any{{"type": "dining", "starts_at": g2planOut, "start_tz_source": "floating"}},
+		}, owner)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("create plan = %d %s", w.Code, w.Body.String())
+		}
+		return decodeBody[map[string]any](t, w)["passenger_ids"].([]any)
+	}
+
+	if got := trip()["passenger_ids"].([]any); len(got) != 1 || int64(got[0].(float64)) != owner {
+		t.Fatalf("new trip passenger_ids = %v, want [%d]", got, owner)
+	}
+	if got := addPlan("Before"); len(got) != 1 || int64(got[0].(float64)) != owner {
+		t.Fatalf("plan passenger_ids = %v, want [%d]", got, owner)
+	}
+
+	w := e.req(t, "DELETE", fmt.Sprintf("/api/trips/%d/passengers/%d", tid, owner), nil, owner)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("remove self as passenger = %d %s", w.Code, w.Body.String())
+	}
+	got := trip()
+	if pax := got["passenger_ids"].([]any); len(pax) != 0 {
+		t.Errorf("passenger_ids after removal = %v, want none", pax)
+	}
+	if role, err := e.store.TripRole(context.Background(), tid, owner); err != nil || role != "owner" {
+		t.Errorf("role after removal = %q, %v; want owner", role, err)
+	}
+	if pax := addPlan("After"); len(pax) != 0 {
+		t.Errorf("plan added after removal has passenger_ids %v, want none", pax)
+	}
+}

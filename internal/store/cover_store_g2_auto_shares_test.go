@@ -87,9 +87,10 @@ func TestG2ApplyAutoSharesOnCreate(t *testing.T) {
 	if err != nil || role != "viewer" {
 		t.Errorf("paxFriend role = %q, %v; want viewer", role, err)
 	}
+	// paxFriend joins the owner, who starts as a passenger on their own trip.
 	pax, _ := s.TripPassengers(ctx, trip.ID)
-	if len(pax) != 1 || pax[0] != paxFriend {
-		t.Errorf("trip passengers = %v, want [%d]", pax, paxFriend)
+	if len(pax) != 2 || pax[0] != owner || pax[1] != paxFriend {
+		t.Errorf("trip passengers = %v, want [%d %d]", pax, owner, paxFriend)
 	}
 }
 

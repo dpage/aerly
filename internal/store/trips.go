@@ -365,6 +365,16 @@ func (s *Store) CreateTrip(ctx context.Context, in CreateTripPayload, createdBy 
 		t.ID, createdBy); err != nil {
 		return nil, err
 	}
+	// The creator starts as a trip-level passenger (issue #196), so the trip
+	// counts towards their travel history. The trip has no plans yet, so there
+	// is nothing to materialise onto plan_passengers: CreatePlan copies trip
+	// passengers onto each new plan. They may remove themselves later, and
+	// nothing adds them back.
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO trip_passengers (trip_id, user_id) VALUES ($1, $2)`,
+		t.ID, createdBy); err != nil {
+		return nil, err
+	}
 	// Apply the owner's "always share with" defaults to the new trip.
 	if err := applyAutoSharesTx(ctx, tx, t.ID, createdBy); err != nil {
 		return nil, err
