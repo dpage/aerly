@@ -1,7 +1,7 @@
 import { countryName } from './countries';
 import { addDays, dateRange } from './dates';
 import { inRange, type DateRange } from './period';
-import { isTransport, tripDays, type PreparedTrip } from './prepare';
+import { isTransport, tripDays, type PreparedTrip, type TravelPart } from './prepare';
 
 /** Days per country, for residence and visa questions.
  *
@@ -9,26 +9,82 @@ import { isTransport, tripDays, type PreparedTrip } from './prepare';
  * country on its end date. A part that stays in one place and has an end
  * (accommodation, vehicle hire, a multi-day event) also covers every date in
  * between, in its start country; transport does not cover the dates it spans.
- * A day can count in two countries. A date inside a trip with nothing placing
- * you anywhere is "no location recorded". */
+ * A day can count in two countries.
+ *
+ * A day no plan places you on can still be inferred, by the first of these
+ * that applies:
+ *
+ * - Between journeys: a journey arrives in a country and the trip's next
+ *   journey leaves from that same country, so the dates in between count
+ *   there. When the next journey leaves from another country, or either end is
+ *   unknown, the dates in between are left alone.
+ * - Trip country: a part with neither a start nor an end country covers its
+ *   dates (as above) in the trip's country, when the trip has one.
+ *
+ * Inferred days count like any other, and are marked as inferred. A date
+ * inside a trip with nothing placing you anywhere, even then, is "no location
+ * recorded". */
 
-/** Every date with plans, and the countries they put you in that day. */
-export function presenceByDate(trips: PreparedTrip[]): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
-  const put = (date: string, country: string | undefined) => {
+/** Where a day's countries came from: a plan's own place, or inferred. */
+export type PresenceSource = 'plan' | 'between journeys' | 'trip country';
+
+/** The countries a date puts you in, and the source they came from. */
+export interface DayPresence {
+  source: PresenceSource;
+  countries: Set<string>;
+}
+
+// The dates a part covers: its start and end, and for anything but transport
+// every date in between.
+function partDates(tp: TravelPart): { start: string; middle: string[]; end: string } {
+  const middle = isTransport(tp.type)
+    ? []
+    : dateRange(addDays(tp.startDate, 1), addDays(tp.endDate, -1));
+  return { start: tp.startDate, middle, end: tp.endDate };
+}
+
+/** Every date with plans, or inferred from them, and the countries it puts
+ * you in. Each date takes its countries from one source only: a plan's place
+ * first, then the dates between journeys, then the trip's country. */
+export function presenceByDate(trips: PreparedTrip[]): Map<string, DayPresence> {
+  const layers: Record<PresenceSource, Map<string, Set<string>>> = {
+    plan: new Map(),
+    'between journeys': new Map(),
+    'trip country': new Map(),
+  };
+  const put = (source: PresenceSource, date: string, country: string | undefined) => {
     if (!country) return;
-    const set = out.get(date) ?? new Set<string>();
+    const layer = layers[source];
+    const set = layer.get(date) ?? new Set<string>();
     set.add(country);
-    out.set(date, set);
+    layer.set(date, set);
   };
   for (const t of trips) {
     for (const tp of t.parts) {
-      const start = tp.from?.country;
-      put(tp.startDate, start);
-      if (!isTransport(tp.type)) {
-        for (const d of dateRange(addDays(tp.startDate, 1), addDays(tp.endDate, -1))) put(d, start);
+      const { start, middle, end } = partDates(tp);
+      if (!tp.from && !tp.to) {
+        for (const d of [start, ...middle, end]) put('trip country', d, t.countryCode);
+        continue;
       }
-      put(tp.endDate, tp.to?.country);
+      put('plan', start, tp.from?.country);
+      for (const d of middle) put('plan', d, tp.from?.country);
+      put('plan', end, tp.to?.country);
+    }
+    const journeys = t.parts.filter((tp) => isTransport(tp.type));
+    for (let i = 0; i + 1 < journeys.length; i++) {
+      const arrived = journeys[i].to?.country;
+      if (!arrived || journeys[i + 1].from?.country !== arrived) continue;
+      const between = dateRange(
+        addDays(journeys[i].endDate, 1),
+        addDays(journeys[i + 1].startDate, -1),
+      );
+      for (const d of between) put('between journeys', d, arrived);
+    }
+  }
+  const out = new Map<string, DayPresence>();
+  for (const source of ['plan', 'between journeys', 'trip country'] as const) {
+    for (const [date, countries] of layers[source]) {
+      if (!out.has(date)) out.set(date, { source, countries });
     }
   }
   return out;
@@ -38,8 +94,14 @@ export interface DaysPerCountry {
   countries: { code: string; name: string; days: number }[];
   /** Trip dates with nothing placing you in any country. */
   unknownDays: number;
-  /** One row per country per date, by date; code null for no location. */
-  rows: { date: string; code: string | null }[];
+  /** Dates placed only by inference: between journeys or the trip's country. */
+  inferredDays: number;
+  /** One row per country per date, by date; code and source null for no
+   * location. */
+  rows: (
+    | { date: string; code: string; source: PresenceSource }
+    | { date: string; code: null; source: null }
+  )[];
 }
 
 /** Days in each country across the trips' dates inside the range. */
@@ -52,15 +114,18 @@ export function daysPerCountry(trips: PreparedTrip[], range: DateRange): DaysPer
   const counts = new Map<string, number>();
   const rows: DaysPerCountry['rows'] = [];
   let unknownDays = 0;
+  let inferredDays = 0;
   for (const date of [...dates].sort()) {
-    const here = [...(presence.get(date) ?? [])].sort();
-    if (here.length === 0) {
+    const day = presence.get(date);
+    if (!day) {
       unknownDays += 1;
-      rows.push({ date, code: null });
+      rows.push({ date, code: null, source: null });
+      continue;
     }
-    for (const code of here) {
+    if (day.source !== 'plan') inferredDays += 1;
+    for (const code of [...day.countries].sort()) {
       counts.set(code, (counts.get(code) ?? 0) + 1);
-      rows.push({ date, code });
+      rows.push({ date, code, source: day.source });
     }
   }
   return {
@@ -68,6 +133,7 @@ export function daysPerCountry(trips: PreparedTrip[], range: DateRange): DaysPer
       .map(([code, days]) => ({ code, name: countryName(code), days }))
       .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name)),
     unknownDays,
+    inferredDays,
     rows,
   };
 }
@@ -116,11 +182,12 @@ export function inSchengen(code: string, date: string): boolean {
   return joined === null || date >= joined;
 }
 
-/** The dates spent in a Schengen member, counting each date once. */
-export function schengenDays(presence: Map<string, Set<string>>): Set<string> {
+/** The dates spent in a Schengen member, counting each date once, inferred
+ * dates included, as in the days per country. */
+export function schengenDays(presence: Map<string, DayPresence>): Set<string> {
   const out = new Set<string>();
-  for (const [date, codes] of presence) {
-    if ([...codes].some((c) => inSchengen(c, date))) out.add(date);
+  for (const [date, day] of presence) {
+    if ([...day.countries].some((c) => inSchengen(c, date))) out.add(date);
   }
   return out;
 }
@@ -138,13 +205,17 @@ export interface SchengenCheck {
   /** Trip dates in the 180 days to asAt with nothing placing you anywhere:
    * the count leaves them out, so it may read low. */
   unknownDays: number;
+  /** Of asAt's count, the days placed in a member state only by inference. */
+  inferredDays: number;
 }
 
 /** The Schengen 90/180 count: for a date R, the number of distinct dates from
  * R-179 to R spent in a member state. Reported as at the range's end, with the
  * highest count for any date in the range. An open end of the range takes the
- * first or last date with plans. Also counts the trip dates in that last
- * window with no location recorded. Null when there are no plans at all. */
+ * first or last date with plans. Inferred days count, as in the days per
+ * country. Also counts, in that last window, the trip dates with no location
+ * recorded and the Schengen days that were inferred. Null when there are no
+ * plans at all. */
 export function schengenCheck(trips: PreparedTrip[], range: DateRange): SchengenCheck | null {
   const presence = presenceByDate(trips);
   if (presence.size === 0) return null;
@@ -171,17 +242,25 @@ export function schengenCheck(trips: PreparedTrip[], range: DateRange): Schengen
       if (d >= windowStart && d <= to && !presence.has(d)) unknown.add(d);
     }
   }
+  let inferred = 0;
+  for (const d of days) {
+    if (d >= windowStart && d <= to && presence.get(d)?.source !== 'plan') inferred += 1;
+  }
   return {
     asAt,
     peak,
     over: asAt.count > LIMIT || peak.count > LIMIT,
     unknownDays: unknown.size,
+    inferredDays: inferred,
   };
 }
 
 const RULE =
   'Each day counts in every country your plans put you in that day: the start and ' +
-  'end of each plan, and every day of a stay. A day can count in two countries.';
+  'end of each plan, and every day of a stay. A day can count in two countries. ' +
+  'A day with no place is inferred where it can be: between a journey arriving in a ' +
+  "country and the next journey leaving from that same country, or from the trip's " +
+  'country for a plan with no place. The source column says which.';
 const CAVEAT = 'This is not legal or tax advice: a missing or wrong plan makes the count wrong.';
 
 function field(v: string): string {
@@ -189,16 +268,16 @@ function field(v: string): string {
 }
 
 /** The days per country as CSV (RFC 4180): the counting rule and the caveat
- * first, then a date,country_code,country row per country per day. */
+ * first, then a date,country_code,country,source row per country per day. */
 export function toCSV(d: DaysPerCountry): string {
   const lines = [
     field(RULE),
     field(CAVEAT),
-    'date,country_code,country',
+    'date,country_code,country,source',
     ...d.rows.map((r) =>
       r.code === null
-        ? `${r.date},,no location recorded`
-        : [r.date, r.code, countryName(r.code)].map(field).join(','),
+        ? `${r.date},,no location recorded,`
+        : [r.date, r.code, countryName(r.code), r.source].map(field).join(','),
     ),
   ];
   return lines.join('\r\n') + '\r\n';

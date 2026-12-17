@@ -127,11 +127,11 @@ export const HELP_PAGES: HelpPage[] = [
     body: (
       <Box>
         <Body>
-          Aerly keeps a trip&apos;s travel in one place. Add flights, trains, accommodation, car hire,
-          transfers, meals, excursions, meetings and events to a trip, and they appear on a shared
-          timeline and map — with live flight tracking where available. You can browse what&apos;s
-          nearby, share plans with friends, and install Aerly on your phone to get it full-screen
-          with push notifications.
+          Aerly keeps a trip&apos;s travel in one place. Add flights, trains, accommodation, car
+          hire, transfers, meals, excursions, meetings and events to a trip, and they appear on a
+          shared timeline and map — with live flight tracking where available. You can browse
+          what&apos;s nearby, share plans with friends, and install Aerly on your phone to get it
+          full-screen with push notifications.
         </Body>
         <SectionTitle>Getting started</SectionTitle>
         <FeatureItem
@@ -208,8 +208,8 @@ export const HELP_PAGES: HelpPage[] = [
     body: (
       <Box>
         <Body>
-          A plan is a single booking — a flight, a place to stay, a train, a hire car, a meal, whatever the
-          trip is made of. Open a trip and click <strong>New plan</strong> to add one.
+          A plan is a single booking — a flight, a place to stay, a train, a hire car, a meal,
+          whatever the trip is made of. Open a trip and click <strong>New plan</strong> to add one.
         </Body>
         <SectionTitle>Plan types</SectionTitle>
         <Body>
@@ -539,7 +539,7 @@ export const HELP_PAGES: HelpPage[] = [
         />
         <FeatureItem
           title="Days per country"
-          description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. It follows the period but not the search. The Schengen check counts the days in Schengen area countries in the 180 days up to the end of the period, against the 90-day limit, and says how many days of your trips in that window have no location recorded, since those could make the count too low."
+          description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. A day with nothing recorded is inferred where it can be: when a journey arrives in a country and the trip's next journey leaves from that same country, the days in between count there, and a plan with no place (a hotel that was never found on the map, say) counts in the trip's country. A plan with a place always comes first, and the page and the CSV say which days were inferred; a day that still can't be placed shows as having no location recorded. It follows the period but not the search. The Schengen check counts the days in Schengen area countries, inferred days included, in the 180 days up to the end of the period, against the 90-day limit, and says how many of those were inferred and how many days of your trips in that window have no location recorded, since those could make the count too low."
         />
         <HelpTip>
           Days per country and the Schengen check are only as good as your plans: a missing or wrong

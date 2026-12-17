@@ -164,6 +164,19 @@ describe('prepare: dates and trips', () => {
     expect(p.trips[0].countryCode).toBe('it');
     expect(p.tripById.get(2)?.parts).toHaveLength(2);
   });
+
+  it('lower-cases the trip country and drops one the server could not work out', () => {
+    const country = (code: string) =>
+      prepare(
+        travelResponse(
+          [travelPart({ type: 'hotel', start: '2025-01-10T15:00' })],
+          [{ id: 1, name: 'Synthetic', country_code: code }],
+        ),
+      ).trips[0].countryCode;
+    expect(country('IT')).toBe('it');
+    expect(country('zz')).toBeUndefined();
+    expect(country('')).toBeUndefined();
+  });
 });
 
 describe('nights', () => {

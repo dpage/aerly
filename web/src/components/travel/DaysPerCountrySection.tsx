@@ -46,7 +46,9 @@ export default function DaysPerCountrySection({ days, schengen, range }: Props) 
     <Box>
       <Alert severity="info" sx={{ mb: 2 }}>
         A day counts in every country your plans put you in that day, so a travel day can count in
-        two. This is not legal or tax advice: a missing plan makes the count wrong.
+        two. A day with no place is inferred where it can be: between journeys that arrive in and
+        leave from the same country, or from the trip&apos;s country. This is not legal or tax
+        advice: a missing plan makes the count wrong.
       </Alert>
       {days.countries.length === 0 && days.unknownDays === 0 ? (
         <Typography variant="body2" color="text.secondary">
@@ -78,6 +80,17 @@ export default function DaysPerCountrySection({ days, schengen, range }: Props) 
               </TableBody>
             </Table>
           </TableContainer>
+          {days.inferredDays > 0 && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mt: 1 }}
+              data-testid="days-inferred"
+            >
+              {plural(days.inferredDays, 'day')} {days.inferredDays === 1 ? 'is' : 'are'} inferred
+              rather than recorded; the CSV marks which.
+            </Typography>
+          )}
           <Button startIcon={<DownloadIcon />} onClick={() => download(days, range)} sx={{ mt: 1 }}>
             Download CSV
           </Button>
@@ -102,6 +115,12 @@ export default function DaysPerCountrySection({ days, schengen, range }: Props) 
               {plural(schengen.unknownDays, 'day')} of your trips in these 180 days{' '}
               {schengen.unknownDays === 1 ? 'has' : 'have'} no location recorded, so the count may
               be too low.
+            </Typography>
+          )}
+          {schengen.inferredDays > 0 && (
+            <Typography variant="body2" data-testid="schengen-inferred">
+              {plural(schengen.inferredDays, 'day')} of the {schengen.asAt.count}{' '}
+              {schengen.inferredDays === 1 ? 'is' : 'are'} inferred rather than recorded.
             </Typography>
           )}
         </Alert>
