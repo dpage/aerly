@@ -71,7 +71,7 @@ export default function TripCalendar({
   );
 
   // Plans per trip id, fetched for the trips on screen, with the trip's live
-  // revision they were fetched at; plans is null if the fetch failed. A live
+  // revision they were fetched at; plans is null if the first fetch failed. A live
   // trip or plan event bumps the revision, so that trip alone is fetched again,
   // its old plans staying on screen until the new ones arrive.
   const revisions = useStore((s) => s.tripRevisions);
@@ -95,7 +95,9 @@ export default function TripCalendar({
           setPlans((cur) => {
             // A slower response for an older revision mustn't overwrite a newer one.
             if ((cur.get(id)?.rev ?? -1) > rev) return cur;
-            return new Map(cur).set(id, { rev, plans: p });
+            // A failed refetch keeps the plans already on screen; only a trip
+            // with none loaded shows as failed.
+            return new Map(cur).set(id, { rev, plans: p ?? cur.get(id)?.plans ?? null });
           });
         });
     }

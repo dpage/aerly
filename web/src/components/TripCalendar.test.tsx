@@ -212,6 +212,26 @@ describe('TripCalendar', () => {
     expect(mockGetTrip).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the plans on screen when a live refetch fails', async () => {
+    mockGetTrip.mockResolvedValueOnce({
+      plans: [plan(1, 'meeting', 'Standup', `${day(10)}T09:00:00Z`)],
+    });
+    const trips = [trip({ id: 1, starts_on: day(10) })];
+    const view = renderCalendar(trips);
+    expect(await screen.findByRole('button', { name: /Standup/ })).toBeInTheDocument();
+
+    const failing = deferred();
+    mockGetTrip.mockReturnValueOnce(failing.promise.then(() => Promise.reject(new Error('down'))));
+    store.tripRevisions = { 1: 1 };
+    view.rerender(calendar(trips));
+    await act(async () => {
+      failing.resolve(undefined);
+    });
+    expect(mockGetTrip).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: /Standup/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load plans/)).not.toBeInTheDocument();
+  });
+
   it('keeps the newer plans when an older fetch finishes last', async () => {
     const older = deferred();
     const newer = deferred();
