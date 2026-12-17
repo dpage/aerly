@@ -112,6 +112,24 @@ describe('TripCalendar', () => {
     expect(screen.getByText(/1 trip has no dates yet/)).toBeInTheDocument();
   });
 
+  it("shows a plan that falls outside its trip's dates", async () => {
+    mockGetTrip.mockResolvedValue({
+      plans: [plan(1, 'meeting', 'Late meeting', `${day(15)}T09:00:00Z`)],
+    });
+    renderCalendar([
+      trip({
+        id: 7,
+        name: 'Long ago',
+        starts_on: '2000-01-01',
+        ends_on: '2000-01-02',
+        effective_start: '2000-01-01',
+        effective_end: day(15),
+      }),
+    ]);
+    expect(await screen.findByRole('button', { name: /Late meeting/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Long ago' })).not.toBeInTheDocument();
+  });
+
   it('pluralises the undated and failed notes', async () => {
     mockGetTrip.mockRejectedValue(new Error('nope'));
     renderCalendar([

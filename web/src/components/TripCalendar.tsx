@@ -54,16 +54,18 @@ export default function TripCalendar({
   const gridEnd = weeks[weeks.length - 1][6];
 
   const ranges = useMemo(() => {
-    const out: Array<{ trip: Trip; start: string; end: string }> = [];
+    const out: Array<{ trip: Trip; start: string; end: string; lo: string; hi: string }> = [];
     for (const trip of trips) {
       const r = tripDays(trip);
-      if (r) out.push({ trip, ...r });
+      if (r) out.push({ trip, ...r, ...planBounds(trip, r) });
     }
     return out;
   }, [trips]);
   const undated = trips.length - ranges.length;
+  // A trip is on screen if its plans could be: its bar's days widened by the
+  // span of its plans, since a plan can fall outside the trip's explicit dates.
   const visible = useMemo(
-    () => ranges.filter((r) => r.start <= gridEnd && r.end >= gridStart),
+    () => ranges.filter((r) => r.lo <= gridEnd && r.hi >= gridStart),
     [ranges, gridStart, gridEnd],
   );
 
@@ -360,6 +362,14 @@ function tripDays(trip: Trip): { start: string; end: string } | null {
   const end = e ?? s;
   if (!start || !end) return null;
   return start <= end ? { start, end } : { start: end, end: start };
+}
+
+/** The days a trip's plans can fall on: its bar's days widened by the span of
+ * its plans (effective_start/effective_end from the list payload). */
+function planBounds(trip: Trip, bar: { start: string; end: string }): { lo: string; hi: string } {
+  const lo = [bar.start, trip.effective_start, trip.effective_end].filter(Boolean) as string[];
+  const hi = [bar.end, trip.effective_start, trip.effective_end].filter(Boolean) as string[];
+  return { lo: lo.reduce((a, b) => (b < a ? b : a)), hi: hi.reduce((a, b) => (b > a ? b : a)) };
 }
 
 /** The weeks (Monday first) covering the month, each as seven YYYY-MM-DD keys. */
