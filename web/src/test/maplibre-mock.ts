@@ -30,6 +30,7 @@ export class FakeMap {
     this.controlPositions.delete(ctrl);
   });
   fitBounds = vi.fn();
+  setFilter = vi.fn();
   flyTo = vi.fn();
   remove = vi.fn();
   // A stable canvas so cursor writes persist across getCanvas() calls.

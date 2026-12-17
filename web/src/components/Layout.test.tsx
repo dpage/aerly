@@ -73,7 +73,6 @@ vi.mock('./AboutDialog', () => ({ default: stubDialog('about-dialog') }));
 vi.mock('./AdminDialog', () => ({ default: stubDialog('admin-dialog') }));
 vi.mock('./AlertsDialog', () => ({ default: stubDialog('alerts-dialog') }));
 vi.mock('./FriendsDialog', () => ({ default: stubDialog('friends-dialog') }));
-vi.mock('./StatsDialog', () => ({ default: stubDialog('stats-dialog') }));
 // The calendar dialog is rendered twice (personal + friends' feeds), so its
 // stub also exposes the scope that distinguishes them.
 vi.mock('./CalendarSubscribeDialog', () => ({
@@ -112,6 +111,7 @@ function renderLayout(initial = '/') {
           <Route path="/" element={<div data-testid="page">trips page</div>} />
           <Route path="/friends" element={<div data-testid="page">friends page</div>} />
           <Route path="/tracker" element={<div data-testid="page">tracker page</div>} />
+          <Route path="/history" element={<div data-testid="page">history page</div>} />
           <Route path="/trips/:id" element={<div data-testid="page">trip page</div>} />
           <Route path="/trips/:id/explore" element={<div data-testid="page">explore page</div>} />
         </Route>
@@ -144,7 +144,6 @@ describe('Layout', () => {
     await openMenu();
     for (const label of [
       'Friends…',
-      'Statistics…',
       'Subscribe to your calendar…',
       "Subscribe to friends' calendar…",
       'Preferences…',
@@ -152,6 +151,8 @@ describe('Layout', () => {
     ]) {
       expect(screen.getByText(label).closest('li')).toHaveAttribute('aria-disabled', 'true');
     }
+    // Travel history only reads, so it stays available against cached data.
+    expect(screen.getByText('Travel history…').closest('li')).not.toHaveAttribute('aria-disabled');
   });
 
   it('renders the chrome and routed outlet', () => {
@@ -190,6 +191,12 @@ describe('Layout', () => {
     renderLayout('/trips/7');
     await userEvent.click(screen.getByRole('button', { name: 'Help' }));
     expect(h.openHelp).toHaveBeenCalledWith('plans');
+  });
+
+  it('opens help to Your account on the travel history page', async () => {
+    renderLayout('/history');
+    await userEvent.click(screen.getByRole('button', { name: 'Help' }));
+    expect(h.openHelp).toHaveBeenCalledWith('account');
   });
 
   it('opens help to Explore nearby on a trip Explore tab', async () => {
@@ -253,11 +260,15 @@ describe('Layout', () => {
     expect(screen.getByTestId('friends-dialog')).toBeInTheDocument();
   });
 
-  it('opens Statistics from the menu', async () => {
+  it('goes to the travel history page from the menu', async () => {
     renderLayout();
     await openMenu();
-    await userEvent.click(screen.getByText('Statistics…'));
-    expect(screen.getByTestId('stats-dialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Travel history…'));
+    expect(screen.getByTestId('page')).toHaveTextContent('history page');
+    // No primary nav item claims the page.
+    for (const name of ['My trips', "Friends' trips", 'Tracker']) {
+      expect(screen.getByRole('link', { name })).not.toHaveClass('MuiButton-colorPrimary');
+    }
   });
 
   it('opens Subscribe to your calendar from the menu', async () => {
@@ -351,7 +362,6 @@ describe('Layout', () => {
     // The menu-driven dialogs.
     const menuDialogs: Array<[string, string]> = [
       ['Friends…', 'friends-dialog'],
-      ['Statistics…', 'stats-dialog'],
       ['Subscribe to your calendar…', 'subscribe-dialog'],
       ["Subscribe to friends' calendar…", 'subscribe-dialog'],
       ['Preferences…', 'preferences-dialog'],

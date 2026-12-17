@@ -13,7 +13,7 @@ import { clientsClaim } from 'workbox-core';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst, NetworkFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
 
 import {
   focusOrOpen,
@@ -99,6 +99,18 @@ registerRoute(
       new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 }),
       new CacheableResponsePlugin({ statuses: [200] }),
     ],
+  }),
+);
+
+// The country outlines for the travel history map (/countries-110m.json, about
+// 170 KB) are kept out of the precache, which takes no .json, so only users who
+// open the map download them. Cache them when first fetched so the map still
+// shades countries offline, and pick up a changed file on the next visit.
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && url.pathname === '/countries-110m.json',
+  new StaleWhileRevalidate({
+    cacheName: 'aerly-countries',
+    plugins: [new CacheableResponsePlugin({ statuses: [200] })],
   }),
 );
 

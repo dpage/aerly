@@ -30,6 +30,7 @@ import TripTimeline from './pages/TripTimeline';
 import TripMap from './pages/TripMap';
 import TripExplore from './pages/TripExplore';
 import Tracker from './pages/Tracker';
+import TravelHistory from './pages/TravelHistory';
 
 export default function App() {
   const auth = useStore((s) => s.auth);
@@ -224,6 +225,7 @@ export default function App() {
             />
           </Route>
           <Route path="tracker" element={hideMaps ? <Navigate to="/" replace /> : <Tracker />} />
+          <Route path="history" element={<TravelHistory />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
