@@ -1021,7 +1021,7 @@ export interface FlightAlert {
   plan_id: number;
   trip_id: number;
   ident: string;
-  kind: string; // delayed|cancelled|diverted|reinstated|gate|gate_assigned|belt|terminal|checkin|departure
+  kind: string; // delayed|cancelled|diverted|reinstated|gate|arrival_gate|gate_assigned|arrival_gate_assigned|belt|terminal|checkin|departure
   status: string;
   message: string;
   created_at: string;

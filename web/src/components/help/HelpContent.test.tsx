@@ -50,8 +50,13 @@ describe('HelpContent', () => {
     expect(screen.getByText('Notify me of changes')).toBeInTheDocument();
     expect(screen.getByText('Push notifications')).toBeInTheDocument();
     expect(screen.getByText('Reminders')).toBeInTheDocument();
-    // A first gate is announced as assigned, not as a change.
-    expect(screen.getByText(/a gate being assigned or changed/)).toBeInTheDocument();
+    // A first gate is announced as assigned, not as a change, and each gate
+    // alert says which end it is about.
+    expect(
+      screen.getByText(
+        /a departure or arrival gate being assigned or changed \(each alert says which gate\)/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('the explore page covers searching, results and adding to a trip', () => {

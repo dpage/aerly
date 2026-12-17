@@ -10,15 +10,17 @@ import (
 
 func TestFlightAlertSubject(t *testing.T) {
 	cases := map[string]string{
-		"delayed":       "Your flight BA123 is now delayed",
-		"cancelled":     "Your flight BA123 has been cancelled",
-		"diverted":      "Your flight BA123 has been diverted",
-		"reinstated":    "Your flight BA123 is no longer cancelled",
-		"gate":          "Gate change: BA123",
-		"gate_assigned": "Gate assigned: BA123",
-		"belt":          "Baggage belt: BA123",
-		"terminal":      "Terminal change: BA123",
-		"":              "Your flight BA123 is now delayed", // unknown kind → delayed
+		"delayed":               "Your flight BA123 is now delayed",
+		"cancelled":             "Your flight BA123 has been cancelled",
+		"diverted":              "Your flight BA123 has been diverted",
+		"reinstated":            "Your flight BA123 is no longer cancelled",
+		"gate":                  "Departure gate change: BA123",
+		"arrival_gate":          "Arrival gate change: BA123",
+		"gate_assigned":         "Departure gate assigned: BA123",
+		"arrival_gate_assigned": "Arrival gate assigned: BA123",
+		"belt":                  "Baggage belt: BA123",
+		"terminal":              "Terminal change: BA123",
+		"":                      "Your flight BA123 is now delayed", // unknown kind → delayed
 	}
 	for kind, want := range cases {
 		if got := FlightAlertSubject("BA123", kind); got != want {
@@ -76,7 +78,7 @@ func TestBuildFlightAlertEmail_GateChange(t *testing.T) {
 		Kind:      "gate",
 		Detail:    "now departs gate B32",
 	})
-	for _, want := range []string{"Gate change: BA286", "now departs gate B32"} {
+	for _, want := range []string{"Subject: Departure gate change: BA286\r\n", "now departs gate B32"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("gate-change email missing %q:\n%s", want, msg)
 		}
@@ -93,13 +95,35 @@ func TestBuildFlightAlertEmail_GateAssigned(t *testing.T) {
 		Kind:      "gate_assigned",
 		Detail:    "departs gate A12",
 	})
-	for _, want := range []string{"Gate assigned: XX100", "Gate assigned: XX100 — departs gate A12."} {
+	for _, want := range []string{"Subject: Departure gate assigned: XX100\r\n", "Departure gate assigned: XX100 — departs gate A12."} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("gate-assigned email missing %q:\n%s", want, msg)
 		}
 	}
-	if strings.Contains(msg, "Gate change") {
+	if strings.Contains(msg, "gate change") {
 		t.Errorf("gate-assigned email reads as a change:\n%s", msg)
+	}
+}
+
+// An arrival gate says so in the subject, which is often all a mail client or
+// notification preview shows, so it can't be mistaken for the departure gate
+// (issue #176).
+func TestBuildFlightAlertEmail_ArrivalGateAssigned(t *testing.T) {
+	msg := BuildFlightAlertEmail(FlightAlertInput{
+		FromAddr:  "alerts@example.com",
+		ToAddr:    "test.user@example.com",
+		PublicURL: "http://localhost:8080",
+		Ident:     "XX100",
+		Kind:      "arrival_gate_assigned",
+		Detail:    "arrives at gate B12",
+	})
+	for _, want := range []string{"Subject: Arrival gate assigned: XX100\r\n", "Arrival gate assigned: XX100 — arrives at gate B12."} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("arrival-gate email missing %q:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "Departure gate") {
+		t.Errorf("arrival-gate email names the departure gate:\n%s", msg)
 	}
 }
 
