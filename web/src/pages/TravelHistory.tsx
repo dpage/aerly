@@ -6,7 +6,8 @@ import type { TravelHistoryResponse } from '../api/types';
 import { errorMessage } from '../state/helpers';
 import { useStore } from '../state/store';
 import { viewerZone } from '../lib/time';
-import { todayIn, yearOf, yearRange } from '../lib/travel/dates';
+import { todayIn, yearRange } from '../lib/travel/dates';
+import { periodYear } from '../lib/travel/period';
 import { buildReport, type Filters } from '../lib/travel/figures';
 import { prepare } from '../lib/travel/prepare';
 import { daysPerCountry, schengenCheck } from '../lib/travel/presence';
@@ -31,14 +32,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </Paper>
     </Box>
   );
-}
-
-/** The year a period covers, when it is exactly one calendar year. */
-function periodYear(period: Filters['period']): number | null {
-  if (typeof period === 'string') return null;
-  const year = yearOf(period.from);
-  const r = yearRange(year);
-  return period.from === r.from && period.to === r.to ? year : null;
 }
 
 /** Travel history: where you have been (or are going), from every trip's plans. */

@@ -527,7 +527,7 @@ export const HELP_PAGES: HelpPage[] = [
         </Body>
         <FeatureItem
           title="What counts"
-          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded. A place counts as visited where a plan other than a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip started. Cancelled plans, and plans you've dismissed, are left out."
+          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from. Cancelled plans, and plans you've dismissed, are left out."
         />
         <FeatureItem
           title="Year by year, places and getting around"

@@ -168,6 +168,23 @@ describe('Schengen', () => {
     expect(early?.over).toBe(false);
   });
 
+  it('counts all 180 days of the window, the earliest included', () => {
+    const trips = prepare(
+      travelResponse([
+        travelPart({
+          type: 'hotel',
+          start: '2026-01-01T15:00',
+          end: '2026-07-31T11:00',
+          from: ROME,
+        }),
+      ]),
+    ).trips;
+    expect(schengenCheck(trips, { from: '2026-06-30', to: '2026-06-30' })?.asAt).toEqual({
+      date: '2026-06-30',
+      count: 180,
+    });
+  });
+
   it('uses the data’s own dates for an open-ended range', () => {
     const trips = sample().trips;
     const check = schengenCheck(trips, ALL);

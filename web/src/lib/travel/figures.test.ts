@@ -179,7 +179,7 @@ describe('headline', () => {
   it('counts only what falls inside the range', () => {
     const p = sample();
     const h = headline(p.trips, { from: '2025-03-12', to: '2025-03-13' });
-    expect(h).toMatchObject({ trips: 1, nights: 2, noAccommodationNights: 1, days: 2, cities: 1 });
+    expect(h).toMatchObject({ trips: 1, nights: 2, noAccommodationNights: 1, days: 2, cities: 2 });
     // Only the train started inside the range.
     expect(h.miles).toBeCloseTo(greatCircleMiles(PARIS.lat, PARIS.lon, LYON.lat, LYON.lon));
   });

@@ -134,6 +134,25 @@ func TestResolvePartPlacesEndOnlyAndMiss(t *testing.T) {
 	}
 }
 
+func TestResolvePartPlacesSkipsImpossibleCoordinates(t *testing.T) {
+	st := placesStore(t)
+	if st == nil {
+		return
+	}
+	ctx := context.Background()
+	p := placesPart(t, st, "flight", f64(123), f64(0), f64(0), f64(200))
+	cr := &fakeCities{err: errors.New("geoapify: status 400")}
+	if ok, err := ResolvePartPlaces(ctx, st, cr, p); err != nil || !ok {
+		t.Fatalf("ResolvePartPlaces = %v, %v", ok, err)
+	}
+	if cr.calls != 0 {
+		t.Fatalf("made %d lookups, want none", cr.calls)
+	}
+	if got, _ := st.PlanPartByID(ctx, p.ID); !got.PlacesResolved {
+		t.Fatal("part not marked resolved")
+	}
+}
+
 func TestResolvePartPlacesErrorLeavesUnresolved(t *testing.T) {
 	st := placesStore(t)
 	if st == nil {
@@ -225,6 +244,17 @@ func TestPlanPartsResolvesPlaces(t *testing.T) {
 	}
 	if cr.calls != 1 {
 		t.Fatalf("made %d lookups, want 1", cr.calls)
+	}
+
+	// A resolver told to skip places leaves them to the sweep.
+	other := placesPart(t, st, "hotel", f64(51.5072), f64(-0.1276), nil, nil)
+	skip := testResolver(cr, nil)
+	skip.SkipPlaces = true
+	if _, err := PlanParts(ctx, st, skip, other.PlanID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.PlanPartByID(ctx, other.ID); got.PlacesResolved {
+		t.Fatal("SkipPlaces still resolved the part")
 	}
 
 	// A store that cannot read the parts back is logged, not returned.

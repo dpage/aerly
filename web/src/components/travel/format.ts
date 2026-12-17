@@ -13,10 +13,15 @@ export function formatMiles(miles: number): string {
   return `${formatCount(miles)} mi`;
 }
 
+/** Miles given in kilometres, e.g. "1,986 km". */
+export function formatKm(miles: number): string {
+  return `${formatCount(miles * 1.609344)} km`;
+}
+
 /** Miles with kilometres alongside, e.g. "1,234 mi · 1,986 km". */
 export function formatDistance(miles: number): string {
   if (miles <= 0) return '0 mi';
-  return `${formatMiles(miles)} · ${formatCount(miles * 1.609344)} km`;
+  return `${formatMiles(miles)} · ${formatKm(miles)}`;
 }
 
 export function formatDuration(minutes: number): string {

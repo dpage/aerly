@@ -11,16 +11,19 @@ import { addDays, dateRange } from './dates';
  * - Accommodation covers the nights from its check-in date up to the night
  *   before its check-out date; one without a check-out covers one night.
  * - Transport whose arrival date is after its departure date covers the nights
- *   from its departure date up to the night before it arrives.
+ *   from its departure date up to the night before it arrives, but no more
+ *   nights than actually passed: a date skipped by crossing the date line
+ *   eastwards is no night and no day of the trip.
  * - A trip runs from its first date to its last; its nights are the first date
  *   up to the night before the last. A trip night with neither accommodation
  *   nor overnight transport still counts, as "no accommodation recorded".
  * - Visits: a trip visits a city or country when it has a night or a plan
- *   there. A single-place part (anything but transport) counts at its start,
- *   and at its end when that differs. Transport counts only where it arrives,
- *   and not then when the arrival is a connection (the trip's next transport
- *   leaves the same city within six hours with nothing else planned there in
- *   between) or is back where the trip started.
+ *   there. Accommodation counts on each of its nights. Any other
+ *   single-place part counts at its start, and at its end when that differs.
+ *   Transport counts only where it arrives, and not then when the arrival is
+ *   a connection (the trip's next transport leaves the same city within six
+ *   hours with nothing else planned there in between) or is back where the
+ *   trip's first journey left from.
  *
  * Every date is the local date at that end of the part, in its own zone. */
 
@@ -30,6 +33,7 @@ export type Mode = (typeof MODES)[number];
 
 const TRANSPORT: ReadonlySet<PlanType> = new Set<PlanType>(['flight', 'train', 'ground']);
 const CONNECTION_MS = 6 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function isTransport(type: PlanType): boolean {
   return TRANSPORT.has(type);
@@ -129,15 +133,39 @@ export function accommodationNights(tp: TravelPart): string[] {
   return dateRange(tp.startDate, addDays(tp.endDate, -1));
 }
 
-/** The nights an overnight transport part covers; none for anything else. */
-export function transportNights(tp: TravelPart): string[] {
-  if (!isTransport(tp.type)) return [];
-  return dateRange(tp.startDate, addDays(tp.endDate, -1));
+// The dates from a transport part's departure up to the day before it
+// arrives, split into the nights that passed on board and the dates skipped
+// by crossing the date line eastwards. Local dates can run ahead of the
+// clock: Los Angeles on Monday at 23:00 to Sydney on Wednesday at 07:00 spans
+// two evening dates but only one night, and the Tuesday never happens.
+function transportDates(tp: TravelPart): { nights: string[]; skipped: string[] } {
+  if (!isTransport(tp.type)) return { nights: [], skipped: [] };
+  const dates = dateRange(tp.startDate, addDays(tp.endDate, -1));
+  const elapsed = Math.max(0, Math.ceil((tp.endMs - tp.startMs) / DAY_MS));
+  return { nights: dates.slice(0, elapsed), skipped: dates.slice(elapsed) };
 }
 
-/** Every night of a trip, whether or not anything covers it. */
+/** The nights an overnight transport part covers; none for anything else. */
+export function transportNights(tp: TravelPart): string[] {
+  return transportDates(tp).nights;
+}
+
+// The dates a trip's journeys skip by crossing the date line.
+function skippedDates(trip: PreparedTrip): Set<string> {
+  return new Set(trip.parts.flatMap((tp) => transportDates(tp).skipped));
+}
+
+/** Every night of a trip, whether or not anything covers it, less any date
+ * skipped by crossing the date line. */
 export function tripNights(trip: PreparedTrip): string[] {
-  return dateRange(trip.spanStart, addDays(trip.spanEnd, -1));
+  const skipped = skippedDates(trip);
+  return dateRange(trip.spanStart, addDays(trip.spanEnd, -1)).filter((d) => !skipped.has(d));
+}
+
+/** Every date of a trip, less any skipped by crossing the date line. */
+export function tripDays(trip: PreparedTrip): string[] {
+  const skipped = skippedDates(trip);
+  return dateRange(trip.spanStart, trip.spanEnd).filter((d) => !skipped.has(d));
 }
 
 // Whether a transport part's arrival is a connection: the trip's next
@@ -158,12 +186,16 @@ function isConnection(parts: TravelPart[], i: number, to: Place): boolean {
 
 function tripVisits(parts: TravelPart[]): Visit[] {
   const out: Visit[] = [];
-  const first = parts[0];
-  const origin = isTransport(first.type) ? first.from?.key : undefined;
+  const origin = parts.find((tp) => isTransport(tp.type))?.from?.key;
   parts.forEach((tp, i) => {
     const add = (date: string, place: Place | null) => {
       if (place) out.push({ date, tripId: tp.tripId, place });
     };
+    if (tp.type === 'hotel') {
+      for (const d of accommodationNights(tp)) add(d, tp.from);
+      if (tp.to && tp.to.key !== tp.from?.key) add(tp.endDate, tp.to);
+      return;
+    }
     if (!isTransport(tp.type)) {
       add(tp.startDate, tp.from);
       if (tp.to && tp.to.key !== tp.from?.key) add(tp.endDate, tp.to);

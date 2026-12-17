@@ -184,9 +184,7 @@ describe('TravelHistory', () => {
     expect(screen.getByLabelText('From')).toHaveValue('2026-01-01');
     expect(screen.getByLabelText('To')).toHaveValue('2026-12-31');
     expect(within(screen.getByTestId('tile-trips')).getByText('1')).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId('tile-trips')).getByText('Same as the previous period'),
-    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('tile-trips')).getByText('Same as 2025')).toBeInTheDocument();
   });
 
   it('switches to upcoming trips and narrows by search', async () => {

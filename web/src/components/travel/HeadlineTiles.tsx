@@ -1,7 +1,7 @@
 import { Box, Paper, Typography } from '@mui/material';
 
 import type { Headline } from '../../lib/travel/figures';
-import { deltaText, formatCount, formatMiles, plural } from './format';
+import { deltaText, formatCount, formatKm, formatMiles, plural } from './format';
 
 interface Props {
   headline: Headline;
@@ -36,6 +36,11 @@ export default function HeadlineTiles({ headline, previous }: Props) {
           <Typography variant="h5" sx={{ fontVariantNumeric: 'tabular-nums' }}>
             {format(headline[key])}
           </Typography>
+          {key === 'miles' && headline.miles > 0 && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {formatKm(headline.miles)}
+            </Typography>
+          )}
           {previous && (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
               {deltaText(headline[key], previous.headline[key], previous.label, format)}

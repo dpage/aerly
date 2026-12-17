@@ -1,7 +1,7 @@
 import { countryName } from './countries';
 import { addDays, dateRange } from './dates';
 import { inRange, type DateRange } from './period';
-import { isTransport, type PreparedTrip } from './prepare';
+import { isTransport, tripDays, type PreparedTrip } from './prepare';
 
 /** Days per country, for residence and visa questions.
  *
@@ -47,7 +47,7 @@ export function daysPerCountry(trips: PreparedTrip[], range: DateRange): DaysPer
   const presence = presenceByDate(trips);
   const dates = new Set<string>();
   for (const t of trips) {
-    for (const d of dateRange(t.spanStart, t.spanEnd)) if (inRange(d, range)) dates.add(d);
+    for (const d of tripDays(t)) if (inRange(d, range)) dates.add(d);
   }
   const counts = new Map<string, number>();
   const rows: DaysPerCountry['rows'] = [];
@@ -150,7 +150,7 @@ export function schengenCheck(trips: PreparedTrip[], range: DateRange): Schengen
   const days = schengenDays(presence);
   // A sliding window: add R, drop R-180.
   let count = 0;
-  for (const d of dateRange(addDays(from, -(WINDOW - 1)), addDays(from, -1))) {
+  for (const d of dateRange(addDays(from, -WINDOW), addDays(from, -1))) {
     if (days.has(d)) count += 1;
   }
   let peak = { date: from, count: 0 };

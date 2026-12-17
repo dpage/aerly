@@ -10,6 +10,12 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// placesSweepMaxFailures is how many lookups in a row may fail before the
+// sweep gives up until its next run. A run of failures means Geoapify itself
+// is refusing (rate limit, quota, outage), whilst a single failure may belong
+// to one part alone and must not hold up the parts behind it.
+const placesSweepMaxFailures = 3
+
 // placesSweepBatch is how many unresolved parts the sweep reads at a time.
 const placesSweepBatch = 200
 
@@ -54,11 +60,11 @@ func (a *API) cityReverser() geocode.CityReverser {
 }
 
 // SweepPartPlaces resolves the city and country of every part that has
-// coordinates but no places for them yet, in batches, until none remain. It
-// stops at the first lookup error rather than skipping the part: an error is
-// usually Geoapify saying "slow down" or "quota exhausted", and carrying on
-// would only burn through the list collecting the same answer. The next sweep
-// starts again from the oldest unresolved part.
+// coordinates but no places for them yet, in batches, until none remain. A
+// part whose lookup fails is skipped and left unresolved for the next run, so
+// one bad part cannot block those behind it; several failures in a row stop
+// the sweep, since that is usually Geoapify saying "slow down" or "quota
+// exhausted", and carrying on would only collect the same answer.
 func (a *API) SweepPartPlaces(ctx context.Context) {
 	cr := a.cityReverser()
 	if cr == nil {
@@ -69,7 +75,7 @@ func (a *API) SweepPartPlaces(ctx context.Context) {
 	// comes back in the next batch; tried guards against reading the same
 	// batch for ever if something keeps moving them.
 	tried := map[int64]bool{}
-	var resolved, moved int
+	var resolved, moved, failures int
 	defer func() {
 		if resolved > 0 || moved > 0 {
 			slog.Info("places sweep: done", "resolved", resolved, "moved", moved)
@@ -90,9 +96,15 @@ func (a *API) SweepPartPlaces(ctx context.Context) {
 			progressed = true
 			ok, err := geocode.ResolvePartPlaces(ctx, a.Store, paced, p)
 			if err != nil {
-				slog.Warn("places sweep: stopped on lookup error", "err", err, "part", p.ID)
-				return
+				failures++
+				if ctx.Err() != nil || failures >= placesSweepMaxFailures {
+					slog.Warn("places sweep: stopped on lookup errors", "err", err, "part", p.ID)
+					return
+				}
+				slog.Warn("places sweep: skipped part on lookup error", "err", err, "part", p.ID)
+				continue
 			}
+			failures = 0
 			if ok {
 				resolved++
 			} else {

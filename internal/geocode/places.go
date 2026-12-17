@@ -8,7 +8,8 @@ import (
 )
 
 // ResolvePartPlaces looks up the city and country of each end of a part that
-// has coordinates and records them. An end without coordinates stays blank,
+// has coordinates and records them. An end without coordinates, or with
+// impossible ones, stays blank,
 // and when both ends sit on the same spot (a hotel, a meal) the start's
 // answer is reused rather than asking twice. Any lookup error is returned
 // without writing anything, so the part stays unresolved and is tried again
@@ -20,15 +21,15 @@ func ResolvePartPlaces(ctx context.Context, st *store.Store, cr CityReverser, p 
 		StartLat: p.StartLat, StartLon: p.StartLon,
 		EndLat: p.EndLat, EndLon: p.EndLon,
 	}
-	if p.StartLat != nil && p.StartLon != nil {
+	if onEarth(p.StartLat, p.StartLon) {
 		city, country, _, err := cr.ReverseCity(ctx, *p.StartLat, *p.StartLon)
 		if err != nil {
 			return false, err
 		}
 		in.StartCity, in.StartCountry = city, country
 	}
-	if p.EndLat != nil && p.EndLon != nil {
-		if p.StartLat != nil && p.StartLon != nil && *p.EndLat == *p.StartLat && *p.EndLon == *p.StartLon {
+	if onEarth(p.EndLat, p.EndLon) {
+		if onEarth(p.StartLat, p.StartLon) && *p.EndLat == *p.StartLat && *p.EndLon == *p.StartLon {
 			in.EndCity, in.EndCountry = in.StartCity, in.StartCountry
 		} else {
 			city, country, _, err := cr.ReverseCity(ctx, *p.EndLat, *p.EndLon)
@@ -39,6 +40,14 @@ func ResolvePartPlaces(ctx context.Context, st *store.Store, cr CityReverser, p 
 		}
 	}
 	return st.SetPartPlaces(ctx, p.ID, in)
+}
+
+// onEarth reports whether a coordinate is present and in range. Part
+// coordinates are not range-checked when saved, and asking Geoapify about an
+// impossible one only earns an error every time, so such an end is left blank.
+func onEarth(lat, lon *float64) bool {
+	return lat != nil && lon != nil &&
+		*lat >= -90 && *lat <= 90 && *lon >= -180 && *lon <= 180
 }
 
 // resolvePlanPlaces resolves the places of a plan's parts that need them, so

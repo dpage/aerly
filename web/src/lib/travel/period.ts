@@ -70,18 +70,30 @@ export function isEmptyRange(r: DateRange): boolean {
   return r.from !== null && r.to !== null && r.from > r.to;
 }
 
-function isCalendarYear(period: Period): boolean {
-  return period === 'thisYear' || period === 'lastYear';
+/** The year a custom period covers, when it is exactly one calendar year (as
+ * clicking a bar on the year-by-year chart sets). */
+export function periodYear(period: Period): number | null {
+  if (typeof period === 'string') return null;
+  const year = yearOf(period.from);
+  const r = yearRange(year);
+  return period.from === r.from && period.to === r.to ? year : null;
+}
+
+// The calendar year a period covers, if it covers exactly one.
+function calendarYear(period: Period, today: string): number | null {
+  if (period === 'thisYear') return yearOf(today);
+  if (period === 'lastYear') return yearOf(today) - 1;
+  return periodYear(period);
 }
 
 /** The period a clamped range is compared with: for a calendar year, the same
  * dates a year earlier (so "this year so far" is compared with the same part
  * of last year); otherwise the same number of days immediately before. None
  * for all time, an open-ended or an empty range. */
-export function previousRange(period: Period, clamped: DateRange): DateRange | null {
+export function previousRange(period: Period, clamped: DateRange, today: string): DateRange | null {
   if (period === 'all' || clamped.from === null || clamped.to === null) return null;
   if (isEmptyRange(clamped)) return null;
-  if (isCalendarYear(period)) {
+  if (calendarYear(period, today) !== null) {
     return { from: shiftYears(clamped.from, -1), to: shiftYears(clamped.to, -1) };
   }
   const days = daysBetween(clamped.from, clamped.to) + 1;
@@ -91,10 +103,9 @@ export function previousRange(period: Period, clamped: DateRange): DateRange | n
 /** What a change is measured against: "on 2025", "on the previous 12 months"
  * or "on the previous period"; null when there is nothing to compare. */
 export function deltaLabel(period: Period, today: string): string | null {
-  const year = yearOf(today);
   if (period === 'all') return null;
-  if (period === 'thisYear') return `on ${year - 1}`;
-  if (period === 'lastYear') return `on ${year - 2}`;
+  const year = calendarYear(period, today);
+  if (year !== null) return `on ${year - 1}`;
   if (period === 'last12') return 'on the previous 12 months';
   return 'on the previous period';
 }

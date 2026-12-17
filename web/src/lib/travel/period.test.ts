@@ -7,6 +7,7 @@ import {
   isEmptyRange,
   overlaps,
   periodRange,
+  periodYear,
   previousRange,
 } from './period';
 
@@ -77,11 +78,11 @@ describe('range helpers', () => {
 
 describe('previousRange and deltaLabel', () => {
   it('compares a calendar year with the same dates a year earlier', () => {
-    expect(previousRange('thisYear', { from: '2026-01-01', to: TODAY })).toEqual({
+    expect(previousRange('thisYear', { from: '2026-01-01', to: TODAY }, TODAY)).toEqual({
       from: '2025-01-01',
       to: '2025-12-17',
     });
-    expect(previousRange('lastYear', { from: '2025-01-01', to: '2025-12-31' })).toEqual({
+    expect(previousRange('lastYear', { from: '2025-01-01', to: '2025-12-31' }, TODAY)).toEqual({
       from: '2024-01-01',
       to: '2024-12-31',
     });
@@ -89,8 +90,24 @@ describe('previousRange and deltaLabel', () => {
     expect(deltaLabel('lastYear', TODAY)).toBe('on 2024');
   });
 
+  it('treats a custom period of exactly one calendar year as that year', () => {
+    const y2024 = { from: '2024-01-01', to: '2024-12-31' };
+    expect(previousRange(y2024, y2024, TODAY)).toEqual({ from: '2023-01-01', to: '2023-12-31' });
+    expect(deltaLabel(y2024, TODAY)).toBe('on 2023');
+    // The current year, clicked on the chart, is clamped to today like "This year".
+    expect(
+      previousRange(
+        { from: '2026-01-01', to: '2026-12-31' },
+        { from: '2026-01-01', to: TODAY },
+        TODAY,
+      ),
+    ).toEqual({ from: '2025-01-01', to: '2025-12-17' });
+    expect(periodYear('thisYear')).toBeNull();
+    expect(periodYear({ from: '2024-01-01', to: '2024-12-30' })).toBeNull();
+  });
+
   it('compares other periods with the same number of days just before', () => {
-    expect(previousRange('last12', { from: '2025-12-18', to: TODAY })).toEqual({
+    expect(previousRange('last12', { from: '2025-12-18', to: TODAY }, TODAY)).toEqual({
       from: '2024-12-18',
       to: '2025-12-17',
     });
@@ -98,6 +115,7 @@ describe('previousRange and deltaLabel', () => {
       previousRange(
         { from: '2026-03-01', to: '2026-03-10' },
         { from: '2026-03-01', to: '2026-03-10' },
+        TODAY,
       ),
     ).toEqual({ from: '2026-02-19', to: '2026-02-28' });
     expect(deltaLabel('last12', TODAY)).toBe('on the previous 12 months');
@@ -107,9 +125,9 @@ describe('previousRange and deltaLabel', () => {
   });
 
   it('has nothing to compare for all time, an open or an empty range', () => {
-    expect(previousRange('all', { from: null, to: TODAY })).toBeNull();
+    expect(previousRange('all', { from: null, to: TODAY }, TODAY)).toBeNull();
     expect(deltaLabel('all', TODAY)).toBeNull();
-    expect(previousRange('lastYear', { from: '2026-12-18', to: '2025-12-31' })).toBeNull();
-    expect(previousRange('last12', { from: '2026-12-18', to: null })).toBeNull();
+    expect(previousRange('lastYear', { from: '2026-12-18', to: '2025-12-31' }, TODAY)).toBeNull();
+    expect(previousRange('last12', { from: '2026-12-18', to: null }, TODAY)).toBeNull();
   });
 });

@@ -17,15 +17,20 @@ type cityGeocoder struct {
 	fakeGeocoder
 	cities map[string][2]string
 	err    error
+	failAt string // fail only for this "lat,lon"
 	calls  *int
 }
 
 func (c cityGeocoder) ReverseCity(_ context.Context, lat, lon float64) (string, string, bool, error) {
 	*c.calls++
+	key := fmt.Sprintf("%g,%g", lat, lon)
 	if c.err != nil {
 		return "", "", false, c.err
 	}
-	a, ok := c.cities[fmt.Sprintf("%g,%g", lat, lon)]
+	if key == c.failAt {
+		return "", "", false, errors.New("geoapify: status 400")
+	}
+	a, ok := c.cities[key]
 	return a[0], a[1], ok, nil
 }
 
@@ -89,26 +94,51 @@ func TestSweepPartPlacesResolvesAll(t *testing.T) {
 	}
 }
 
-func TestSweepPartPlacesStopsOnError(t *testing.T) {
+func TestSweepPartPlacesStopsOnRepeatedErrors(t *testing.T) {
 	calls := 0
 	e := sweepEnv(t, cityGeocoder{err: errors.New("geoapify: status 429"), calls: &calls})
 	ctx := context.Background()
-	sweepPart(t, e, 51.5072, -0.1276)
-	sweepPart(t, e, 48.8566, 2.3522)
+	for i := 0; i < placesSweepMaxFailures+2; i++ {
+		sweepPart(t, e, 51.5+float64(i), -0.1276)
+	}
 
 	e.api.SweepPartPlaces(ctx)
 
-	if calls != 1 {
-		t.Fatalf("made %d lookups after the first error, want 1", calls)
+	if calls != placesSweepMaxFailures {
+		t.Fatalf("made %d lookups, want %d before giving up", calls, placesSweepMaxFailures)
 	}
-	if left, _ := e.store.PartsNeedingPlaces(ctx, 10); len(left) != 2 {
-		t.Fatalf("%d parts unresolved, want both", len(left))
+	if left, _ := e.store.PartsNeedingPlaces(ctx, 10); len(left) != placesSweepMaxFailures+2 {
+		t.Fatalf("%d parts unresolved, want all", len(left))
+	}
+}
+
+// TestSweepPartPlacesSkipsFailingPart checks one part whose lookup always
+// fails does not hold up the parts behind it.
+func TestSweepPartPlacesSkipsFailingPart(t *testing.T) {
+	calls := 0
+	e := sweepEnv(t, cityGeocoder{
+		cities: map[string][2]string{"48.8566,2.3522": {"Paris", "fr"}},
+		failAt: "51.5072,-0.1276",
+		calls:  &calls,
+	})
+	ctx := context.Background()
+	bad := sweepPart(t, e, 51.5072, -0.1276)
+	good := sweepPart(t, e, 48.8566, 2.3522)
+
+	e.api.SweepPartPlaces(ctx)
+
+	left, _ := e.store.PartsNeedingPlaces(ctx, 10)
+	if len(left) != 1 || left[0].ID != bad {
+		t.Fatalf("unresolved parts %v, want only the failing one", left)
+	}
+	if p, _ := e.store.PlanPartByID(ctx, good); p.StartCity != "Paris" {
+		t.Fatalf("good part city %q, want Paris", p.StartCity)
 	}
 }
 
 // TestSweepPartPlacesPacesNewCoordinatesOnly checks the sweep waits on its
 // limiter for each new coordinate but not for one it has already asked about,
-// and that a cancelled wait stops the sweep like any other lookup error.
+// and that a failed wait counts as a lookup error.
 func TestSweepPartPlacesPacesNewCoordinatesOnly(t *testing.T) {
 	calls := 0
 	e := sweepEnv(t, cityGeocoder{

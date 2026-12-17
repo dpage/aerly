@@ -122,6 +122,7 @@ describe('HeadlineTiles', () => {
     expect(
       within(screen.getByTestId('tile-miles')).getByText('+500 mi on 2025'),
     ).toBeInTheDocument();
+    expect(within(screen.getByTestId('tile-miles')).getByText('2,414 km')).toBeInTheDocument();
     expect(within(screen.getByTestId('tile-trips')).getByText('Same as 2025')).toBeInTheDocument();
     expect(screen.getByText('1 night with no accommodation recorded')).toBeInTheDocument();
   });

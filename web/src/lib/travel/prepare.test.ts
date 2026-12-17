@@ -4,6 +4,7 @@ import {
   accommodationNights,
   prepare,
   transportNights,
+  tripDays,
   tripNights,
   type PreparedTrip,
 } from './prepare';
@@ -18,6 +19,23 @@ import {
   travelResponse,
 } from '../../test/travel-fixtures';
 import type { FlightDetail } from '../../api/types';
+import type { FixturePlace } from '../../test/travel-fixtures';
+
+// Synthetic places either side of the date line.
+const LOS_ANGELES: FixturePlace = {
+  city: 'Los Angeles',
+  country: 'us',
+  lat: 33.94,
+  lon: -118.41,
+  tz: 'America/Los_Angeles',
+};
+const SYDNEY: FixturePlace = {
+  city: 'Sydney',
+  country: 'au',
+  lat: -33.94,
+  lon: 151.18,
+  tz: 'Australia/Sydney',
+};
 
 function flight(status: string): FlightDetail {
   return { flight_status: status } as FlightDetail;
@@ -207,6 +225,31 @@ describe('nights', () => {
     );
     expect(tripNights(only(p.trips))).toEqual(['2025-05-01', '2025-05-02', '2025-05-03']);
   });
+
+  it('skips the date lost crossing the date line eastwards', () => {
+    // Monday 23:00 in Los Angeles to Wednesday 07:00 in Sydney: one night
+    // on board, and the Tuesday never happens.
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          start: '2025-05-05T23:00',
+          end: '2025-05-07T07:00',
+          from: LOS_ANGELES,
+          to: SYDNEY,
+        }),
+        travelPart({
+          type: 'hotel',
+          start: '2025-05-07T15:00',
+          end: '2025-05-09T10:00',
+          from: SYDNEY,
+        }),
+      ]),
+    );
+    const t = only(p.trips);
+    expect(transportNights(t.parts[0])).toEqual(['2025-05-05']);
+    expect(tripNights(t)).toEqual(['2025-05-05', '2025-05-07', '2025-05-08']);
+    expect(tripDays(t)).toEqual(['2025-05-05', '2025-05-07', '2025-05-08', '2025-05-09']);
+  });
 });
 
 describe('visits', () => {
@@ -332,6 +375,40 @@ describe('visits', () => {
     const t = only(p.trips);
     expect(visitKeys(t)).toEqual(['2025-05-01 it|']);
     expect(t.visits[0].place).toMatchObject({ city: '', country: 'it', lat: 41.8, lon: 12.25 });
+  });
+
+  it('counts a stay on every one of its nights', () => {
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'hotel',
+          start: '2025-12-30T15:00',
+          end: '2026-01-02T11:00',
+          from: PARIS,
+        }),
+      ]),
+    );
+    expect(visitKeys(only(p.trips))).toEqual([
+      '2025-12-30 fr|paris',
+      '2025-12-31 fr|paris',
+      '2026-01-01 fr|paris',
+    ]);
+  });
+
+  it('takes the trip’s origin from its first journey, after a stay', () => {
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'hotel',
+          start: '2025-05-01T20:00',
+          end: '2025-05-02T05:00',
+          from: LONDON,
+        }),
+        travelPart({ start: '2025-05-02T07:00', end: '2025-05-02T09:30', to: PARIS }),
+        travelPart({ start: '2025-05-05T18:00', end: '2025-05-05T18:30', from: PARIS, to: LONDON }),
+      ]),
+    );
+    expect(visitKeys(only(p.trips))).toEqual(['2025-05-01 gb|london', '2025-05-02 fr|paris']);
   });
 
   it('lower-cases country codes', () => {

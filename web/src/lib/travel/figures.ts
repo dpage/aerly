@@ -1,7 +1,7 @@
 import { airlineOf } from '../flight-ident';
 import { greatCircleMiles } from '../great-circle';
 import { countryName } from './countries';
-import { dateRange, yearOf, yearRange } from './dates';
+import { yearOf, yearRange } from './dates';
 import {
   clampRange,
   deltaLabel,
@@ -19,6 +19,7 @@ import {
   accommodationNights,
   isMode,
   transportNights,
+  tripDays,
   tripNights,
   type Mode,
   type Prepared,
@@ -97,7 +98,7 @@ export function nightSets(
 export function daySet(trips: PreparedTrip[], range: DateRange): Set<string> {
   const days = new Set<string>();
   for (const t of trips) {
-    for (const d of dateRange(t.spanStart, t.spanEnd)) if (inRange(d, range)) days.add(d);
+    for (const d of tripDays(t)) if (inRange(d, range)) days.add(d);
   }
   return days;
 }
@@ -469,7 +470,7 @@ export function buildReport(prep: Prepared, filters: Filters, today: string): Re
   const range = periodRange(filters.period, filters.when, today);
   const searched = searchTrips(prep.trips, filters.search);
   const kept = new Set(searched.map((t) => t.id));
-  const prevRange = previousRange(filters.period, range);
+  const prevRange = previousRange(filters.period, range, today);
   const label = deltaLabel(filters.period, today);
   return {
     range,
