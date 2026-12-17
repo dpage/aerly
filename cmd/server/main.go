@@ -214,6 +214,12 @@ func run(configPath string) error {
 		// their plans were plotted (a frozen wrong country, or a destination that
 		// points back at the origin). One-shot per trip.
 		api.ReconcileTripPlaces(context.Background())
+		// Then resolve each plan part's city and country for travel history,
+		// and keep doing so for parts that gain coordinates later (flights
+		// placed by the poller). Paced well below Geoapify's limit, so the
+		// first sweep over an existing database takes a while; it stops with
+		// the server.
+		api.RunPartPlacesSweeper(rootCtx, handlers.PlacesSweepEvery)
 	}()
 
 	// Pick the upstream tracker. OpenSky if credentials are configured (or

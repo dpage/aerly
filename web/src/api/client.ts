@@ -13,7 +13,6 @@ import type {
   ConfirmPlanInput,
   CreatePlanInput,
   CreateTripInput,
-  Flight,
   Friendship,
   IngestInput,
   IngestResult,
@@ -38,6 +37,7 @@ import type {
   ShareByEmailTripInput,
   TagSuggestion,
   TrackerResponse,
+  TravelHistoryResponse,
   Trip,
   TripFeed,
   ExternalEvent,
@@ -218,15 +218,8 @@ export const api = {
   },
 
   // The legacy single-flight collection routes were retired in the trip-planning
-  // cut-over. Two pieces survive:
-  //   - listFlights backs the Statistics dialog's flown/upcoming rollup. It now
-  //     reads /api/me/flights, which rebuilds the FlightDTO shape from the plan
-  //     model (the viewer's flight-type plan_parts) — the legacy flights table
-  //     is gone. The opts are accepted for call-site compatibility but ignored;
-  //     the endpoint always returns the viewer's full flight history.
-  //   - resolveFlight backs the manual flight-add (ident + date → metadata).
-  listFlights: (_opts?: { showAll?: boolean; showOld?: boolean }) =>
-    request<Flight[]>('GET', '/api/me/flights'),
+  // cut-over; resolveFlight survives to back the manual flight-add
+  // (ident + date → metadata).
   resolveFlight: (input: ResolveFlightInput) =>
     request<ResolvedFlight>('POST', '/api/flights/resolve', input),
 
@@ -446,13 +439,24 @@ export const api = {
   /** One trackable part the viewer can see (404 otherwise). */
   getTrackerPart: (id: number) => request<PlanPart>('GET', `/api/tracker/part/${id}`),
 
+  // The viewer's travel history: every part of every plan they travel on,
+  // across all time, with the trips those parts belong to.
+  travelHistory: () => request<TravelHistoryResponse>('GET', '/api/me/travel'),
+
   // -------------------------------------------------------------------------
   // Nearby points of interest (Explore panel): sights/museums/landmarks/parks/
   // food near a plan part's location or a free-text place.
   // -------------------------------------------------------------------------
   fetchPois: (
     tripId: number,
-    opts: { lat?: number; lon?: number; place?: string; radius?: number; cats?: string[]; q?: string },
+    opts: {
+      lat?: number;
+      lon?: number;
+      place?: string;
+      radius?: number;
+      cats?: string[];
+      q?: string;
+    },
   ) => {
     const params = new URLSearchParams();
     if (opts.lat != null && opts.lon != null) {

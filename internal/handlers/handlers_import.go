@@ -147,8 +147,12 @@ func (a *API) geocodeAndDeriveImportedTripAsync(tripID int64, planIDs []int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		geocodeFailed := false
+		// The parts' cities are left to the places sweep, so their lookups
+		// do not eat into this time limit.
+		r := *a.GeoResolver
+		r.SkipPlaces = true
 		for _, planID := range planIDs {
-			changed, err := geocode.PlanParts(ctx, a.Store, a.GeoResolver, planID)
+			changed, err := geocode.PlanParts(ctx, a.Store, &r, planID)
 			if err != nil {
 				// A hard geocode failure (not a best-effort miss) means some parts
 				// aren't plotted; deriving now could pick a partial destination, so

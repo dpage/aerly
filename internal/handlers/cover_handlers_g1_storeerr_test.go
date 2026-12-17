@@ -29,11 +29,11 @@ func g1dropColumn(t *testing.T, e *testEnv, table, col string) {
 	}
 }
 
-func TestListMyFlightsStoreErrG1(t *testing.T) {
+func TestMyTravelStoreErrG1(t *testing.T) {
 	e := setup(t, nil, nil)
 	owner := e.user(t, "g1mfstore", false)
 	g1dropTable(t, e, "flight_details")
-	if w := e.req(t, "GET", "/api/me/flights", nil, owner); w.Code != http.StatusInternalServerError {
+	if w := e.req(t, "GET", "/api/me/travel", nil, owner); w.Code != http.StatusInternalServerError {
 		t.Errorf("code = %d, want 500; body=%s", w.Code, w.Body.String())
 	}
 }

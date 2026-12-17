@@ -266,88 +266,6 @@ func ToPositionDTO(p *store.Position) PositionDTO {
 	}
 }
 
-type FlightDTO struct {
-	ID           int64      `json:"id"`
-	Ident        string     `json:"ident"`
-	ICAO24       *string    `json:"icao24,omitempty"`
-	ScheduledOut time.Time  `json:"scheduled_out"`
-	ScheduledIn  time.Time  `json:"scheduled_in"`
-	EstimatedOut *time.Time `json:"estimated_out,omitempty"`
-	EstimatedIn  *time.Time `json:"estimated_in,omitempty"`
-	ActualOut    *time.Time `json:"actual_out,omitempty"`
-	ActualIn     *time.Time `json:"actual_in,omitempty"`
-	OriginIATA   string     `json:"origin_iata"`
-	OriginLat    *float64   `json:"origin_lat,omitempty"`
-	OriginLon    *float64   `json:"origin_lon,omitempty"`
-	DestIATA     string     `json:"dest_iata"`
-	DestLat      *float64   `json:"dest_lat,omitempty"`
-	DestLon      *float64   `json:"dest_lon,omitempty"`
-	Status       string     `json:"status"`
-	Notes        string     `json:"notes"`
-	LastPolledAt *time.Time `json:"last_polled_at,omitempty"`
-	CreatedBy    *int64     `json:"created_by,omitempty"`
-	PassengerIDs []int64    `json:"passenger_ids"`
-	// IsPublic flips the flight to "visible to every authenticated user".
-	IsPublic bool `json:"is_public"`
-	// SharedUserIDs lists explicit share-list members. Always non-nil
-	// (empty slice when nobody has been explicitly shared with).
-	SharedUserIDs  []int64      `json:"shared_user_ids"`
-	LatestPosition *PositionDTO `json:"latest_position,omitempty"`
-	// Recent positions, oldest → newest, used to draw the flown track on the
-	// map. nil when there is no track yet.
-	Track []PositionDTO `json:"track,omitempty"`
-}
-
-func ToFlightDTO(
-	f *store.Flight,
-	passengerIDs []int64,
-	sharedUserIDs []int64,
-	latest *store.Position,
-	track []*store.Position,
-) FlightDTO {
-	if passengerIDs == nil {
-		passengerIDs = []int64{}
-	}
-	if sharedUserIDs == nil {
-		sharedUserIDs = []int64{}
-	}
-	dto := FlightDTO{
-		ID:            f.ID,
-		Ident:         f.Ident,
-		ICAO24:        f.ICAO24,
-		ScheduledOut:  f.ScheduledOut,
-		ScheduledIn:   f.ScheduledIn,
-		EstimatedOut:  f.EstimatedOut,
-		EstimatedIn:   f.EstimatedIn,
-		ActualOut:     f.ActualOut,
-		ActualIn:      f.ActualIn,
-		OriginIATA:    f.OriginIATA,
-		OriginLat:     f.OriginLat,
-		OriginLon:     f.OriginLon,
-		DestIATA:      f.DestIATA,
-		DestLat:       f.DestLat,
-		DestLon:       f.DestLon,
-		Status:        f.Status,
-		Notes:         f.Notes,
-		LastPolledAt:  f.LastPolledAt,
-		CreatedBy:     f.CreatedBy,
-		PassengerIDs:  passengerIDs,
-		IsPublic:      f.IsPublic,
-		SharedUserIDs: sharedUserIDs,
-	}
-	if latest != nil {
-		p := ToPositionDTO(latest)
-		dto.LatestPosition = &p
-	}
-	if len(track) > 0 {
-		dto.Track = make([]PositionDTO, len(track))
-		for i, p := range track {
-			dto.Track[i] = ToPositionDTO(p)
-		}
-	}
-	return dto
-}
-
 // NotificationsDTO is the body of GET /api/notifications and the
 // payload of notifications.updated SSE events. It is intentionally an
 // open-shape struct: new notification kinds get added as new fields
@@ -761,6 +679,30 @@ type PlanPartDTO struct {
 	// Drives the edit dialog's pinned state. Omitted (false) when geocoded.
 	StartCoordsPinned bool `json:"start_coords_pinned,omitempty"`
 	EndCoordsPinned   bool `json:"end_coords_pinned,omitempty"`
+	// TripID is the owning plan's trip, so a payload mixing trips (travel
+	// history) can group parts. 0 when unknown (e.g. ingest preview parts).
+	TripID int64 `json:"trip_id,omitempty"`
+	// City and lowercase ISO 3166-1 alpha-2 country of each end, reverse
+	// geocoded in the background. Omitted while unknown or unresolved.
+	StartCity    string `json:"start_city,omitempty"`
+	StartCountry string `json:"start_country,omitempty"`
+	EndCity      string `json:"end_city,omitempty"`
+	EndCountry   string `json:"end_country,omitempty"`
+}
+
+// TravelTripDTO names a trip referenced by the travel history's parts.
+type TravelTripDTO struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	CountryCode string `json:"country_code"`
+}
+
+// TravelHistoryDTO is GET /api/me/travel: every part the viewer travelled on,
+// across all time, and each trip those parts belong to, once. The client
+// computes every figure; the server only decides whose parts they are.
+type TravelHistoryDTO struct {
+	Trips []TravelTripDTO `json:"trips"`
+	Parts []PlanPartDTO   `json:"parts"`
 }
 
 // FlightDetailDTO is the flight-type satellite payload, including tracker
@@ -1046,6 +988,11 @@ func ToPlanPartDTO(
 		DismissedAt:       p.DismissedAt,
 		StartCoordsPinned: p.StartCoordsPinned,
 		EndCoordsPinned:   p.EndCoordsPinned,
+		TripID:            p.TripID,
+		StartCity:         p.StartCity,
+		StartCountry:      p.StartCountry,
+		EndCity:           p.EndCity,
+		EndCountry:        p.EndCountry,
 	}
 	switch {
 	case flight != nil:
@@ -1091,8 +1038,8 @@ func ToPlanPartDTO(
 	return dto
 }
 
-// ToFlightDetailDTO mirrors the old ToFlightDTO position handling and adds the
-// per-end time blocks, quoted in the zones the caller supplies.
+// ToFlightDetailDTO renders a flight's satellite with its latest position,
+// flown track and per-end time blocks, quoted in the zones the caller supplies.
 func ToFlightDetailDTO(d *store.FlightDetail, latest *store.Position, track []*store.Position, originTZ, originSrc, destTZ, destSrc string) *FlightDetailDTO {
 	ft := d.Times()
 	// A floating departure is not measured against provider times; the part's

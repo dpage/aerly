@@ -518,11 +518,33 @@ export const HELP_PAGES: HelpPage[] = [
           notifications, sharing defaults, your home address, itinerary paper size, which features
           are shown, and forwarding emails.
         </Body>
-        <SectionTitle>Statistics</SectionTitle>
+        <SectionTitle>Travel history</SectionTitle>
+        <Body>
+          Choose Travel history from the account menu for a page of where you have been, or are
+          going, built from the plans on your trips. Pick a period (this year, last year, the last
+          12 months, all time or your own dates), switch between Past and Upcoming, or search for a
+          city or country to see only the trips that went there.
+        </Body>
         <FeatureItem
-          title="Your flying, totted up"
-          description="Flown and upcoming totals — flights, distance, time in the air and airports — plus highlights like your longest flight, most-visited airport and laps of the Earth."
+          title="What counts"
+          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from (or, if that isn't recorded, where the last journey with a recorded destination ends). Cancelled plans, and plans you've dismissed, are left out."
         />
+        <FeatureItem
+          title="Year by year, places and getting around"
+          description="The year chart shows nights, trips, countries or distance for each year; tap a bar to show that year. Places lists the countries and cities you visited, and tapping one lists the trips that went there. Getting around totals journeys and distance by flight, train, ground transport and car hire, and the flights row opens your time in the air, longest flight and most-used airport and airline."
+        />
+        <FeatureItem
+          title="Map"
+          description="The countries you visited are shaded and each city has a pin. It's hidden if you've turned maps off in Preferences."
+        />
+        <FeatureItem
+          title="Days per country"
+          description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. It follows the period but not the search. The Schengen check counts the days in Schengen area countries in the 180 days up to the end of the period, against the 90-day limit, and says how many days of your trips in that window have no location recorded, since those could make the count too low."
+        />
+        <HelpTip>
+          Days per country and the Schengen check are only as good as your plans: a missing or wrong
+          plan makes the count wrong, and neither is legal or tax advice.
+        </HelpTip>
         <SectionTitle>Subscribe to calendar</SectionTitle>
         <FeatureItem
           title="Private iCal feeds"

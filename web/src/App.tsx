@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import {
   Alert,
@@ -30,6 +30,11 @@ import TripTimeline from './pages/TripTimeline';
 import TripMap from './pages/TripMap';
 import TripExplore from './pages/TripExplore';
 import Tracker from './pages/Tracker';
+
+// The travel history page loads in its own chunk: it is visited rarely, and
+// bundling it with the rest of the app pushed the main chunk past the service
+// worker's 2 MiB precache limit, which fails the production build.
+const TravelHistory = lazy(() => import('./pages/TravelHistory'));
 
 export default function App() {
   const auth = useStore((s) => s.auth);
@@ -226,6 +231,14 @@ export default function App() {
             />
           </Route>
           <Route path="tracker" element={hideMaps ? <Navigate to="/" replace /> : <Tracker />} />
+          <Route
+            path="history"
+            element={
+              <Suspense fallback={null}>
+                <TravelHistory />
+              </Suspense>
+            }
+          />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

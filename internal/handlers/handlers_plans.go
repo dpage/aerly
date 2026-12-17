@@ -1813,46 +1813,43 @@ func (a *API) partDTOWithFlights(ctx context.Context, p *store.PlanPart, tripFli
 // polyline. latest/track are ignored for non-flight parts.
 func (a *API) partDTOWithPositions(ctx context.Context, p *store.PlanPart, tripFlights []*store.PlanPart, latest *store.Position, track []*store.Position) (api.PlanPartDTO, error) {
 	var (
-		flight      *store.FlightDetail
-		hotel       *store.HotelDetail
-		train       *store.TrainDetail
-		ground      *store.GroundDetail
-		dining      *store.DiningDetail
-		excursion   *store.ExcursionDetail
-		iceCream    *store.IceCreamDetail
-		meeting     *store.MeetingDetail
-		event       *store.EventDetail
-		vehicleHire *store.VehicleHireDetail
-		err         error
+		d   store.PartDetail
+		err error
 	)
 	switch p.Type {
 	case "flight":
-		flight, err = a.Store.FlightDetailFor(ctx, p.ID)
+		d.Flight, err = a.Store.FlightDetailFor(ctx, p.ID)
 	case "hotel":
-		hotel, err = a.Store.HotelDetailFor(ctx, p.ID)
+		d.Hotel, err = a.Store.HotelDetailFor(ctx, p.ID)
 	case "train":
-		train, err = a.Store.TrainDetailFor(ctx, p.ID)
+		d.Train, err = a.Store.TrainDetailFor(ctx, p.ID)
 	case "ground":
-		ground, err = a.Store.GroundDetailFor(ctx, p.ID)
+		d.Ground, err = a.Store.GroundDetailFor(ctx, p.ID)
 	case "dining":
-		dining, err = a.Store.DiningDetailFor(ctx, p.ID)
+		d.Dining, err = a.Store.DiningDetailFor(ctx, p.ID)
 	case "excursion":
-		excursion, err = a.Store.ExcursionDetailFor(ctx, p.ID)
+		d.Excursion, err = a.Store.ExcursionDetailFor(ctx, p.ID)
 	case "ice_cream":
-		iceCream, err = a.Store.IceCreamDetailFor(ctx, p.ID)
+		d.IceCream, err = a.Store.IceCreamDetailFor(ctx, p.ID)
 	case "meeting":
-		meeting, err = a.Store.MeetingDetailFor(ctx, p.ID)
+		d.Meeting, err = a.Store.MeetingDetailFor(ctx, p.ID)
 	case "event":
-		event, err = a.Store.EventDetailFor(ctx, p.ID)
+		d.Event, err = a.Store.EventDetailFor(ctx, p.ID)
 	case "vehicle_hire":
-		vehicleHire, err = a.Store.VehicleHireDetailFor(ctx, p.ID)
+		d.VehicleHire, err = a.Store.VehicleHireDetailFor(ctx, p.ID)
 	}
 	if err != nil {
 		return api.PlanPartDTO{}, err
 	}
-	dto := api.ToPlanPartDTO(p, flight, hotel, train, ground, dining, excursion, iceCream, meeting, event, vehicleHire, latest, track)
+	return partDTOFromDetail(p, d, tripFlights, latest, track), nil
+}
+
+// partDTOFromDetail builds a part's DTO from its already-loaded satellite, so
+// a caller holding many parts can load their satellites in one batch.
+func partDTOFromDetail(p *store.PlanPart, d store.PartDetail, tripFlights []*store.PlanPart, latest *store.Position, track []*store.Position) api.PlanPartDTO {
+	dto := api.ToPlanPartDTO(p, d.Flight, d.Hotel, d.Train, d.Ground, d.Dining, d.Excursion, d.IceCream, d.Meeting, d.Event, d.VehicleHire, latest, track)
 	if p.Type == "hotel" && dto.Hotel != nil {
-		applyHotelSmartTimes(p, hotel, tripFlights, dto.Hotel)
+		applyHotelSmartTimes(p, d.Hotel, tripFlights, dto.Hotel)
 		// Order the timeline/map by the smart check-in (after the inbound
 		// flight's arrival) rather than the raw default check-in, so a hotel
 		// doesn't sort ahead of the flight that gets you there.
@@ -1860,7 +1857,7 @@ func (a *API) partDTOWithPositions(ctx context.Context, p *store.PlanPart, tripF
 			dto.EffectiveAt = *dto.Hotel.CheckinSuggested
 		}
 	}
-	return dto, nil
+	return dto
 }
 
 // applyHotelSmartTimes computes the §10 suggestions and writes them onto the

@@ -394,9 +394,12 @@ func (a *API) BackfillPartCoordinates(ctx context.Context) {
 		slog.Warn("geocode backfill: query failed", "err", err)
 		return
 	}
+	// The parts' cities are left to the places sweep, which paces itself.
+	r := *a.GeoResolver
+	r.SkipPlaces = true
 	var fixed int
 	for _, planID := range planIDs {
-		changed, gerr := geocode.PlanParts(ctx, a.Store, a.GeoResolver, planID)
+		changed, gerr := geocode.PlanParts(ctx, a.Store, &r, planID)
 		if gerr != nil {
 			slog.Warn("geocode backfill: plan failed", "err", gerr, "plan", planID)
 			continue

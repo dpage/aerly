@@ -94,6 +94,11 @@ type API struct {
 	// ingestLimiter caps the per-user rate of the LLM-backed ingest endpoint so
 	// a single editor can't drive unbounded paid-LLM spend. Defaulted in New().
 	ingestLimiter *userRateLimiter
+
+	// placesLimiter paces the background sweep that reverse geocodes plan
+	// parts' cities (see places_sweep.go). Defaulted in New(); tests swap in
+	// an unlimited one.
+	placesLimiter *rate.Limiter
 }
 
 func New(s *store.Store, a *auth.Handler, hub *sse.Hub, cfg *config.Config, r providers.Resolver) *API {
@@ -106,6 +111,7 @@ func New(s *store.Store, a *auth.Handler, hub *sse.Hub, cfg *config.Config, r pr
 	// with a burst of 10, so an interactive user is never throttled but a script
 	// can't fan unbounded paid-LLM calls. See handlers_ingest.go.
 	api.ingestLimiter = newUserRateLimiter(rate.Every(6*time.Second), 10)
+	api.placesLimiter = defaultPlacesLimiter()
 	return api
 }
 
@@ -130,7 +136,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/config", req(http.HandlerFunc(a.getConfig)))
 	mux.Handle("GET /api/version", req(http.HandlerFunc(a.getVersion)))
 	mux.Handle("GET /api/events", req(http.HandlerFunc(a.events)))
-	mux.Handle("GET /api/me/flights", req(http.HandlerFunc(a.listMyFlights)))
+	mux.Handle("GET /api/me/travel", req(http.HandlerFunc(a.getMyTravel)))
 	mux.Handle("GET /api/me/emails", req(http.HandlerFunc(a.listMyEmails)))
 	mux.Handle("POST /api/me/emails", req(http.HandlerFunc(a.addMyEmail)))
 	mux.Handle("POST /api/me/emails/{id}/resend", req(http.HandlerFunc(a.resendMyEmail)))

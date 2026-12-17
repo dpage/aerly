@@ -67,6 +67,7 @@ vi.mock('./pages/TripTimeline', () => ({ default: () => <div>TRIP_TIMELINE</div>
 vi.mock('./pages/TripMap', () => ({ default: () => <div>TRIP_MAP</div> }));
 vi.mock('./pages/TripExplore', () => ({ default: () => <div>TRIP_EXPLORE</div> }));
 vi.mock('./pages/Tracker', () => ({ default: () => <div>TRACKER</div> }));
+vi.mock('./pages/TravelHistory', () => ({ default: () => <div>TRAVEL_HISTORY</div> }));
 vi.mock('./components/Login', () => ({ default: () => <div>LOGIN</div> }));
 vi.mock('./components/PrivacyPolicy', () => ({ default: () => <div>PRIVACY_POLICY</div> }));
 vi.mock('./components/TermsOfService', () => ({ default: () => <div>TERMS_OF_SERVICE</div> }));
@@ -246,6 +247,13 @@ describe('App', () => {
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnLine });
     }
+  });
+
+  it('renders the travel history page at /history', async () => {
+    window.history.pushState({}, '', '/history');
+    state.auth = 'authenticated';
+    render(<App />);
+    expect(await screen.findByText('TRAVEL_HISTORY')).toBeInTheDocument();
   });
 
   it('renders PrivacyPolicy at /privacy without waiting for auth', () => {

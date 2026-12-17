@@ -33,7 +33,7 @@ describe('request via api.*', () => {
 
   it('throws ApiError with server {error} message on non-ok JSON', async () => {
     mockFetch(() => jsonResponse({ error: 'boom' }, 400));
-    await expect(api.listFlights()).rejects.toMatchObject({
+    await expect(api.travelHistory()).rejects.toMatchObject({
       name: 'Error',
       status: 400,
       message: 'boom',
@@ -61,8 +61,8 @@ describe('request via api.*', () => {
 
   it('returns parsed JSON on ok', async () => {
     mockFetch(() => jsonResponse([{ id: 1 }]));
-    const flights = await api.listFlights();
-    expect(flights).toEqual([{ id: 1 }]);
+    const users = await api.listUsers();
+    expect(users).toEqual([{ id: 1 }]);
   });
 
   it('sends a JSON body and Content-Type when a body is provided', async () => {
@@ -112,16 +112,10 @@ describe('every api.* method calls fetch with the right method/path/body', () =>
     expect(last()[0]).toBe('/api/config');
   });
 
-  it('listFlights reads the plan-model rollup endpoint', async () => {
-    await api.listFlights();
-    expect(last()[0]).toBe('/api/me/flights');
-  });
-
-  it('listFlights ignores legacy opts (endpoint returns full history)', async () => {
-    await api.listFlights({ showAll: true, showOld: true });
-    // The legacy /api/flights query flags are gone; the rollup endpoint takes
-    // no params and always returns the viewer's full flight history.
-    expect(last()[0]).toBe('/api/me/flights');
+  it('travelHistory reads the travel endpoint', async () => {
+    await api.travelHistory();
+    expect(last()[0]).toBe('/api/me/travel');
+    expect(last()[1]?.method).toBe('GET');
   });
 
   it('resolveFlight', async () => {

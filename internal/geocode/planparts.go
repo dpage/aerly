@@ -102,6 +102,11 @@ func PlanParts(ctx context.Context, st *store.Store, r *Resolver, planID int64) 
 			}
 		}
 	}
+	// Re-read rather than reuse parts: the updates above may have given ends
+	// new coordinates, and the trigger will have cleared their places.
+	if cr, ok := r.Geo.(CityReverser); ok && !r.SkipPlaces {
+		resolvePlanPlaces(ctx, st, cr, planID)
+	}
 	return changed, nil
 }
 
@@ -141,6 +146,11 @@ type Resolver struct {
 	Rerank        Reranker // optional; nil disables re-ranking
 	MinConfidence float64
 	Margin        float64
+	// SkipPlaces leaves the parts' cities and countries to the background
+	// sweep. Bulk paths (imports, the coordinate backfill) set it so the
+	// reverse lookups neither spend their time limit nor compete with the
+	// forward geocoding for Geoapify's rate limit.
+	SkipPlaces bool
 }
 
 // Endpoint resolves a single plan-part endpoint to coordinates, most reliable
