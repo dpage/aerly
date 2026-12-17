@@ -965,6 +965,61 @@ func TestAlert_BeltChangeNotifies(t *testing.T) {
 	}
 }
 
+// A traveller who has said they have no checked bags on the trip gets no belt
+// alert (issue #180), whilst another traveller on the same flight still does.
+func TestAlert_BeltSkipsNoCheckedBags(t *testing.T) {
+	p, s, hub, cap := alertPoller(t)
+	ctx := context.Background()
+	owner := seedUser(t, s)
+	pax := seedUser(t, s)
+	for _, u := range []int64{owner, pax} {
+		if err := s.SetAlertPrefs(ctx, store.AlertPrefs{UserID: u, InApp: true, Email: true, MinDelayMin: 600}); err != nil {
+			t.Fatalf("set prefs: %v", err)
+		}
+	}
+	if err := s.UpsertVerifiedEmail(ctx, owner, "owner@aerly.test"); err != nil {
+		t.Fatalf("verify email: %v", err)
+	}
+	now := time.Now()
+	f, err := mkPart(ctx, s, partSeed{
+		Ident: "BA286", ScheduledOut: now.Add(time.Hour), ScheduledIn: now.Add(3 * time.Hour),
+		OriginIATA: "LHR", DestIATA: "SFO",
+	}, owner)
+	if err != nil {
+		t.Fatalf("mkPart: %v", err)
+	}
+	var planID, tripID int64
+	if err := s.Pool().QueryRow(ctx,
+		`SELECT p.id, p.trip_id FROM plans p JOIN plan_parts pp ON pp.plan_id = p.id WHERE pp.id = $1`,
+		f.ID).Scan(&planID, &tripID); err != nil {
+		t.Fatalf("plan/trip: %v", err)
+	}
+	if _, err := s.Pool().Exec(ctx, `INSERT INTO plan_passengers (plan_id, user_id) VALUES ($1, $2)`, planID, pax); err != nil {
+		t.Fatalf("add pax: %v", err)
+	}
+	if err := s.SetTripNoCheckedBags(ctx, tripID, owner); err != nil {
+		t.Fatalf("set no checked bags: %v", err)
+	}
+	ownerCh, unsubOwner := hub.Subscribe(sse.Subscription{ViewerID: owner})
+	defer unsubOwner()
+	paxCh, unsubPax := hub.Subscribe(sse.Subscription{ViewerID: pax})
+	defer unsubPax()
+
+	prev := f
+	setDestBelt(t, s, f.ID, "34")
+	p.maybeAlert(ctx, prev, f.ID, true)
+
+	if got := drainAlerts(t, ownerCh); len(got) != 0 {
+		t.Fatalf("owner with no checked bags got %+v", got)
+	}
+	if cap.count() != 0 {
+		t.Fatalf("owner with no checked bags was emailed %d times", cap.count())
+	}
+	if got := drainAlerts(t, paxCh); len(got) != 1 || got[0].Kind != "belt" {
+		t.Fatalf("passenger expected 1 belt alert, got %+v", got)
+	}
+}
+
 // When a gate and a belt are first published on the SAME tick, gate wins: the
 // changeKind precedence (gate before belt) means the single alert leads with
 // the gate. This locks that ordering against silent drift.

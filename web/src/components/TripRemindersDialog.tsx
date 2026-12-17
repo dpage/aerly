@@ -4,11 +4,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   Typography,
 } from '@mui/material';
 
 import type { Trip } from '../api/types';
 import TripReminderToggle from './TripReminderToggle';
+import TripNoCheckedBagsToggle from './TripNoCheckedBagsToggle';
 
 interface Props {
   open: boolean;
@@ -18,7 +20,9 @@ interface Props {
 
 /** Trip-level reminder settings, opened from the trip page's Reminders action
  * rather than sitting on the page itself, where it took a row on every trip
- * (#181). Each member's opt-in is their own, so viewers get it too. */
+ * (#181). Each member's opt-in is their own, so viewers get it too. It also
+ * holds the member's own "No checked bags" switch (#180), the other per-trip
+ * notification setting. */
 export default function TripRemindersDialog({ open, trip, onClose }: Props) {
   return (
     // keepMounted: the toggle holds the in-flight save's busy flag, and closing
@@ -32,6 +36,12 @@ export default function TripRemindersDialog({ open, trip, onClose }: Props) {
           setting overrides this one.
         </Typography>
         <TripReminderToggle trip={trip} />
+        <Divider sx={{ my: 2 }} />
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Travelling with hand luggage only? Turn this on and you won&apos;t be told which baggage
+          belt your flights on this trip arrive at. Your other flight alerts are unaffected.
+        </Typography>
+        <TripNoCheckedBagsToggle trip={trip} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Done</Button>

@@ -498,6 +498,9 @@ export const api = {
   setTripReminder: (tripId: number, leadHours: number) =>
     request<void>('PUT', `/api/trips/${tripId}/reminder`, { lead_hours: leadHours }),
   clearTripReminder: (tripId: number) => request<void>('DELETE', `/api/trips/${tripId}/reminder`),
+  // No checked bags on a trip (#180): stops baggage belt alerts for the viewer.
+  setTripNoCheckedBags: (tripId: number, on: boolean) =>
+    request<void>(on ? 'PUT' : 'DELETE', `/api/trips/${tripId}/no-checked-bags`),
   setPlanReminder: (planId: number, enabled: boolean, leadHours: number) =>
     request<void>('PUT', `/api/plans/${planId}/reminder`, { enabled, lead_hours: leadHours }),
   clearPlanReminder: (planId: number) => request<void>('DELETE', `/api/plans/${planId}/reminder`),

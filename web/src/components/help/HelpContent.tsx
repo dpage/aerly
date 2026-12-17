@@ -462,6 +462,10 @@ export const HELP_PAGES: HelpPage[] = [
           description="In Preferences → Alerts choose in-app, email, or both — and set a minimum delay so short hiccups below that many minutes don't alert you. Push notifications are a separate, per-device channel, set up on the Push tab (see below)."
         />
         <FeatureItem
+          title="No checked bags"
+          description="Travelling with hand luggage only? Open Reminders from a trip's actions (the ⋮ menu on a phone) and turn on No checked bags, and you won't be told which baggage belt your flights arrive on, however often the airport changes it. It's your own setting, so anyone else on the trip still gets theirs, and every other flight alert still reaches you."
+        />
+        <FeatureItem
           title="Notify me of changes"
           description="As a trip viewer you don't get a plan's flight alerts by default. Open the plan's Notifications button and turn on Notify me of changes for the ones you want to follow. (Owners and editors are alerted via their own preferences.)"
         />

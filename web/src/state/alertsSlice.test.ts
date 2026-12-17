@@ -11,6 +11,7 @@ vi.mock('../api/client', () => ({
     optOutPlanAlerts: vi.fn(),
     setTripReminder: vi.fn(),
     clearTripReminder: vi.fn(),
+    setTripNoCheckedBags: vi.fn(),
     setPlanReminder: vi.fn(),
     clearPlanReminder: vi.fn(),
     getTrip: vi.fn(),
@@ -123,6 +124,13 @@ describe('reminder opt-in actions', () => {
     mockApi.clearTripReminder.mockResolvedValue(undefined);
     await useStore.getState().clearTripReminder(7);
     expect(mockApi.clearTripReminder).toHaveBeenCalledWith(7);
+    expect(mockApi.getTrip).toHaveBeenCalledWith(7);
+  });
+
+  it('setTripNoCheckedBags forwards the flag and reloads the trip', async () => {
+    mockApi.setTripNoCheckedBags.mockResolvedValue(undefined);
+    await useStore.getState().setTripNoCheckedBags(7, true);
+    expect(mockApi.setTripNoCheckedBags).toHaveBeenCalledWith(7, true);
     expect(mockApi.getTrip).toHaveBeenCalledWith(7);
   });
 

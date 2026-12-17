@@ -609,6 +609,11 @@ func (p *Poller) dispatchAlert(
 		if !always && st.delayMin < r.MinDelayMin {
 			continue
 		}
+		// Someone with no checked bags on this trip has no use for the belt
+		// (issue #180), however often the airport reassigns it.
+		if kind == "belt" && r.NoCheckedBags {
+			continue
+		}
 		recipDetail := recipientDetail(kind, detail, cur, r.HomeTZ)
 		msg := alertMessage(cur.Ident, kind, recipDetail)
 		if r.InApp {

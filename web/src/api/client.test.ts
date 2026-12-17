@@ -593,6 +593,16 @@ describe('every api.* method calls fetch with the right method/path/body', () =>
     expect(spy.mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
   });
 
+  it.each([
+    [true, 'PUT'],
+    [false, 'DELETE'],
+  ])('setTripNoCheckedBags(%s) sends %s', async (on, method) => {
+    const spy = mockFetch(() => jsonResponse(undefined, 204));
+    await api.setTripNoCheckedBags(7, on);
+    expect(spy.mock.calls[0][0]).toBe('/api/trips/7/no-checked-bags');
+    expect(spy.mock.calls[0][1]).toMatchObject({ method });
+  });
+
   it('setPlanReminder PUTs enabled + lead hours', async () => {
     const spy = mockFetch(() => jsonResponse(undefined, 204));
     await api.setPlanReminder(3, true, 6);

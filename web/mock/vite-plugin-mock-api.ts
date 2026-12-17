@@ -134,6 +134,7 @@ const CONF_TRIP = {
   country_code: 'at',
   reminder_opted_in: false,
   reminder_lead_hours: 24,
+  no_checked_bags: false,
   created_at: now.toISOString(),
   updated_at: now.toISOString(),
 };

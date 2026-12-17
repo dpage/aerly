@@ -29,6 +29,8 @@ export interface AlertsSlice {
   clearTripReminder: (tripId: number) => Promise<void>;
   setPlanReminder: (planId: number, enabled: boolean, leadHours: number) => Promise<void>;
   clearPlanReminder: (planId: number) => Promise<void>;
+  // No checked bags on a trip (#180).
+  setTripNoCheckedBags: (tripId: number, on: boolean) => Promise<void>;
 
   loadAlerts: () => Promise<void>;
   applyIncomingAlert: (alert: FlightAlert) => void;
@@ -82,6 +84,11 @@ export const createAlertsSlice: StateCreator<StoreState, [], [], AlertsSlice> = 
 
   async clearPlanReminder(planId) {
     await api.clearPlanReminder(planId);
+    await reloadCurrent(get);
+  },
+
+  async setTripNoCheckedBags(tripId, on) {
+    await api.setTripNoCheckedBags(tripId, on);
     await reloadCurrent(get);
   },
 
