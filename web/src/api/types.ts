@@ -158,50 +158,6 @@ export interface ResolvedFlight {
   notes: string;
 }
 
-// The legacy single-flight model was retired in the trip-planning cut-over.
-// The `Flight` shape and its `FlightStatus` survive because the Statistics
-// dialog's flown/upcoming rollup (state/stats.ts) still reads /api/flights.
-export type FlightStatus =
-  | 'Scheduled'
-  | 'Boarding'
-  | 'Departed'
-  | 'Enroute'
-  | 'Arrived'
-  | 'Cancelled'
-  | 'Diverted'
-  | string;
-
-export interface Flight {
-  id: number;
-  ident: string;
-  icao24?: string;
-  scheduled_out: string;
-  scheduled_in: string;
-  estimated_out?: string;
-  estimated_in?: string;
-  actual_out?: string;
-  actual_in?: string;
-  origin_iata: string;
-  origin_lat?: number;
-  origin_lon?: number;
-  dest_iata: string;
-  dest_lat?: number;
-  dest_lon?: number;
-  status: FlightStatus;
-  notes: string;
-  last_polled_at?: string;
-  created_by?: number;
-  passenger_ids: number[];
-  /** When true, every authenticated user can see the flight, regardless
-   * of passenger / share-list membership. */
-  is_public: boolean;
-  /** Users explicitly granted view access (non-passengers, non-creator). */
-  shared_user_ids: number[];
-  latest_position?: Position;
-  /** Recent positions in order (oldest → newest), for the flown-track line. */
-  track?: Position[];
-}
-
 export interface InviteUserInput {
   username: string;
   name?: string;
@@ -261,8 +217,8 @@ export interface AcceptFriendTokenResult {
 // Trip-planning redesign (Wave 0b scaffold).
 //
 // These types mirror the LOCKED backend DTO contract (spec §5.3). Field names
-// match the JSON wire shape exactly — snake_case as the Go DTOs serialize it,
-// same convention as the existing `Flight` type above. The backend agent (0a)
+// match the JSON wire shape exactly: snake_case as the Go DTOs serialize it.
+// The backend agent (0a)
 // builds to the same contract; any drift here must be flagged loudly.
 // ---------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link as RouterLink, Outlet, useLocation } from 'react-router-dom';
+import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppBar,
   Avatar,
@@ -47,7 +47,6 @@ import AdminDialog from './AdminDialog';
 import HelpPanel from './HelpPanel';
 import AlertsDialog from './AlertsDialog';
 import FriendsDialog from './FriendsDialog';
-import StatsDialog from './StatsDialog';
 import CalendarSubscribeDialog from './CalendarSubscribeDialog';
 import PreferencesDialog from './PreferencesDialog';
 import AerlyLogo from './AerlyLogo';
@@ -73,6 +72,7 @@ export default function Layout() {
   // raise a fetch error. Read/navigation stays available against cached data.
   const online = useOnlineStatus();
   const location = useLocation();
+  const navigate = useNavigate();
   const theme = useTheme();
   // Below `sm` (≈phones, e.g. iPhone SE) the three nav labels won't fit beside
   // the brand + account icons without wrapping, so they collapse into a drawer.
@@ -82,7 +82,6 @@ export default function Layout() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [friendsSubscribeOpen, setFriendsSubscribeOpen] = useState(false);
@@ -98,9 +97,11 @@ export default function Layout() {
   const closeMenu = () => setMenuAnchor(null);
   const onTracker = location.pathname.startsWith('/tracker');
   const onFriends = location.pathname.startsWith('/friends');
+  const onHistory = location.pathname.startsWith('/history');
   // "My trips" owns the home view and the trip-detail pages; "Friends' trips"
-  // and "Tracker" own their own routes.
-  const onMyTrips = !onTracker && !onFriends;
+  // and "Tracker" own their own routes, and travel history (reached from the
+  // account menu) belongs to none of them.
+  const onMyTrips = !onTracker && !onFriends && !onHistory;
   // Single source of truth for the primary destinations, shared by the wide
   // inline buttons and the narrow drawer so they never drift apart.
   const navItems = [
@@ -113,9 +114,10 @@ export default function Layout() {
   ];
   // Open help to the topic relevant to the current screen: the Tracker and a
   // trip's Map tab → Map & tracker; the Explore tab → Explore nearby; another
-  // trip view → Plans; else → Trips.
-  const helpContext =
-    onTracker || location.pathname.endsWith('/map')
+  // trip view → Plans; travel history → Your account; else → Trips.
+  const helpContext = onHistory
+    ? 'account'
+    : onTracker || location.pathname.endsWith('/map')
       ? 'tracker'
       : location.pathname.endsWith('/explore')
         ? 'explore'
@@ -276,17 +278,17 @@ export default function Layout() {
 
             <Divider />
             {sectionLabel('Your travel')}
+            {/* Read-only, so it stays available offline against cached data. */}
             <MenuItem
-              disabled={!online}
               onClick={() => {
                 closeMenu();
-                setStatsOpen(true);
+                navigate('/history');
               }}
             >
               <ListItemIcon>
                 <BarChartIcon fontSize="small" />
               </ListItemIcon>
-              Statistics…
+              Travel history…
             </MenuItem>
             <MenuItem
               disabled={!online}
@@ -429,7 +431,6 @@ export default function Layout() {
       <AdminDialog open={adminOpen} onClose={() => setAdminOpen(false)} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <FriendsDialog open={friendsOpen} onClose={() => setFriendsOpen(false)} />
-      <StatsDialog open={statsOpen} onClose={() => setStatsOpen(false)} />
       <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} />
       <CalendarSubscribeDialog
         open={subscribeOpen}

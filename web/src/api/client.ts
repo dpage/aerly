@@ -13,7 +13,6 @@ import type {
   ConfirmPlanInput,
   CreatePlanInput,
   CreateTripInput,
-  Flight,
   Friendship,
   IngestInput,
   IngestResult,
@@ -221,8 +220,6 @@ export const api = {
   // The legacy single-flight collection routes were retired in the trip-planning
   // cut-over; resolveFlight survives to back the manual flight-add
   // (ident + date → metadata).
-  listFlights: (_opts?: { showAll?: boolean; showOld?: boolean }) =>
-    request<Flight[]>('GET', '/api/me/flights'),
   resolveFlight: (input: ResolveFlightInput) =>
     request<ResolvedFlight>('POST', '/api/flights/resolve', input),
 

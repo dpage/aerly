@@ -89,10 +89,12 @@ describe('HelpContent', () => {
     expect(screen.getByText('Desktop')).toBeInTheDocument();
   });
 
-  it('the account page covers statistics, home address and calendar feeds', () => {
+  it('the account page covers travel history, home address and calendar feeds', () => {
     const account = HELP_PAGES.find((p) => p.id === 'account')!;
     render(<div>{account.body}</div>);
-    expect(screen.getByText('Statistics')).toBeInTheDocument();
+    expect(screen.getByText('Travel history')).toBeInTheDocument();
+    expect(screen.getByText('Days per country')).toBeInTheDocument();
+    expect(screen.getByText(/neither is legal or tax advice/)).toBeInTheDocument();
     expect(screen.getByText('Home address')).toBeInTheDocument();
     expect(screen.getByText('Subscribe to calendar')).toBeInTheDocument();
   });
