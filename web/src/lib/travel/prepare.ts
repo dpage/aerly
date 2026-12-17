@@ -23,7 +23,8 @@ import { addDays, dateRange } from './dates';
  *   Transport counts only where it arrives, and not then when the arrival is
  *   a connection (the trip's next transport leaves the same city within six
  *   hours with nothing else planned there in between) or is back where the
- *   trip's first journey left from.
+ *   trip's first journey left from (or, if that is unknown, where its last
+ *   journey ended).
  *
  * Every date is the local date at that end of the part, in its own zone. */
 
@@ -112,6 +113,7 @@ function toTravelPart(p: PlanPart): TravelPart {
   const rawEnd = p.end ? dayKey(p.end) : startDate;
   const startMs = Date.parse(p.start.at);
   const endMs = p.end ? Date.parse(p.end.at) : startMs;
+  const from = placeOf(p.start_city, p.start_country, p.start_lat, p.start_lon);
   return {
     part: p,
     tripId: p.trip_id ?? 0,
@@ -121,8 +123,12 @@ function toTravelPart(p: PlanPart): TravelPart {
     hasEnd: Boolean(p.end),
     startMs,
     endMs,
-    from: placeOf(p.start_city, p.start_country, p.start_lat, p.start_lon),
-    to: placeOf(p.end_city, p.end_country, p.end_lat, p.end_lon),
+    from,
+    // A stay or an excursion usually has only a start place, and ends where
+    // it started; a journey with no end place has an unknown end.
+    to:
+      placeOf(p.end_city, p.end_country, p.end_lat, p.end_lon) ??
+      (isTransport(p.type) ? null : from),
   };
 }
 
@@ -186,7 +192,12 @@ function isConnection(parts: TravelPart[], i: number, to: Place): boolean {
 
 function tripVisits(parts: TravelPart[]): Visit[] {
   const out: Visit[] = [];
-  const origin = parts.find((tp) => isTransport(tp.type))?.from?.key;
+  // Home: where the first journey left from. When that is unknown (a taxi to
+  // the airport with no pickup address), where the last journey ended, so
+  // the ride home is not counted as a visit; the airport city would not do.
+  const journeys = parts.filter((tp) => isTransport(tp.type));
+  const last = journeys.length > 1 ? journeys[journeys.length - 1] : undefined;
+  const origin = journeys[0]?.from?.key ?? last?.to?.key;
   parts.forEach((tp, i) => {
     const add = (date: string, place: Place | null) => {
       if (place) out.push({ date, tripId: tp.tripId, place });

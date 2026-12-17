@@ -527,7 +527,7 @@ export const HELP_PAGES: HelpPage[] = [
         </Body>
         <FeatureItem
           title="What counts"
-          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from. Cancelled plans, and plans you've dismissed, are left out."
+          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from (or, if that isn't recorded, where its last journey ends). Cancelled plans, and plans you've dismissed, are left out."
         />
         <FeatureItem
           title="Year by year, places and getting around"
@@ -539,7 +539,7 @@ export const HELP_PAGES: HelpPage[] = [
         />
         <FeatureItem
           title="Days per country"
-          description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. It follows the period but not the search. The Schengen check counts the days in Schengen area countries in the 180 days up to the end of the period, against the 90-day limit."
+          description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. It follows the period but not the search. The Schengen check counts the days in Schengen area countries in the 180 days up to the end of the period, against the 90-day limit, and says how many days of your trips in that window have no location recorded, since those could make the count too low."
         />
         <HelpTip>
           Days per country and the Schengen check are only as good as your plans: a missing or wrong

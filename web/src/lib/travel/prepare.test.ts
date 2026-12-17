@@ -411,6 +411,82 @@ describe('visits', () => {
     expect(visitKeys(only(p.trips))).toEqual(['2025-05-01 gb|london', '2025-05-02 fr|paris']);
   });
 
+  it('takes the origin from the last journey when the first has no start place', () => {
+    // A taxi from an unrecorded pickup to the airport, two nights away, then a
+    // taxi home: home is where the last journey ends, not the airport city.
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'ground',
+          start: '2025-06-01T05:00',
+          end: '2025-06-01T07:00',
+          from: null,
+          to: PARIS,
+        }),
+        travelPart({ start: '2025-06-01T09:00', end: '2025-06-01T11:00', from: PARIS, to: ROME }),
+        travelPart({
+          type: 'hotel',
+          start: '2025-06-01T15:00',
+          end: '2025-06-03T11:00',
+          from: ROME,
+        }),
+        travelPart({ start: '2025-06-03T13:00', end: '2025-06-03T15:00', from: ROME, to: PARIS }),
+        travelPart({
+          type: 'ground',
+          start: '2025-06-03T16:00',
+          end: '2025-06-03T19:00',
+          from: PARIS,
+          to: LYON,
+        }),
+      ]),
+    );
+    const t = only(p.trips);
+    expect(visitKeys(t)).toEqual([
+      '2025-06-01 it|rome',
+      '2025-06-01 it|rome',
+      '2025-06-02 it|rome',
+    ]);
+  });
+
+  it('counts the end of a lone journey with no start place', () => {
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'ground',
+          start: '2025-06-01T05:00',
+          end: '2025-06-01T07:00',
+          from: null,
+          to: PARIS,
+        }),
+      ]),
+    );
+    expect(visitKeys(only(p.trips))).toEqual(['2025-06-01 fr|paris']);
+  });
+
+  it('ends a stay with no end place where it started', () => {
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'hotel',
+          start: '2026-05-01T15:00',
+          end: '2026-05-04T11:00',
+          from: PARIS,
+          to: null,
+        }),
+        travelPart({
+          type: 'ground',
+          start: '2026-05-04T12:00',
+          end: '2026-05-04T13:00',
+          from: PARIS,
+          to: null,
+        }),
+      ]),
+    );
+    const [hotel, taxi] = only(p.trips).parts;
+    expect(hotel.to).toEqual(hotel.from);
+    expect(taxi.to).toBeNull();
+  });
+
   it('lower-cases country codes', () => {
     const p = prepare(
       travelResponse([

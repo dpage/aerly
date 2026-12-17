@@ -53,15 +53,18 @@ func (a *API) getMyTravel(w http.ResponseWriter, r *http.Request) {
 	for _, t := range trips {
 		out.Trips = append(out.Trips, api.TravelTripDTO{ID: t.ID, Name: t.Name, CountryCode: t.CountryCode})
 	}
+	// One query per plan type rather than one per part: a lifetime of
+	// travel runs to hundreds of parts.
+	details, err := a.Store.PartDetailsFor(ctx, parts)
+	if err != nil {
+		handleStoreErr(w, err)
+		return
+	}
 	for _, p := range parts {
 		// No trip flights are passed, so a hotel keeps its stated check-in
 		// and check-out rather than times nudged around a flight: nights are
 		// counted by date, which the nudge never changes.
-		dto, err := a.partDTOWithPositions(ctx, p, nil, nil, nil)
-		if err != nil {
-			handleStoreErr(w, err)
-			return
-		}
+		dto := partDTOFromDetail(p, details[p.ID], nil, nil, nil)
 		dto.Title = titles[p.PlanID]
 		out.Parts = append(out.Parts, dto)
 	}

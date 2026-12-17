@@ -67,6 +67,28 @@ describe('presenceByDate', () => {
     expect(at('2025-04-09')).toEqual(['gb']);
   });
 
+  it('covers every day of a stay with only a start place, the last day included', () => {
+    const trips = prepare(
+      travelResponse([
+        travelPart({
+          type: 'hotel',
+          start: '2026-05-01T15:00',
+          end: '2026-05-04T11:00',
+          from: PARIS,
+          to: null,
+        }),
+      ]),
+    ).trips;
+    const p = presenceByDate(trips);
+    for (const d of ['2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04']) {
+      expect([...(p.get(d) ?? [])]).toEqual(['fr']);
+    }
+    const days = daysPerCountry(trips, ALL);
+    expect(days.countries).toEqual([{ code: 'fr', name: 'France', days: 4 }]);
+    expect(days.unknownDays).toBe(0);
+    expect(schengenCheck(trips, ALL)?.asAt).toEqual({ date: '2026-05-04', count: 4 });
+  });
+
   it('skips an end with no country', () => {
     const p = prepare(
       travelResponse([
@@ -190,6 +212,17 @@ describe('Schengen', () => {
     const check = schengenCheck(trips, ALL);
     expect(check?.asAt).toEqual({ date: '2025-04-09', count: 5 });
     expect(check?.peak).toEqual({ date: '2025-04-06', count: 5 });
+    // 5 April has nothing placing you anywhere.
+    expect(check?.unknownDays).toBe(1);
+  });
+
+  it('counts only the unplaced trip days inside the last 180-day window', () => {
+    const trips = sample().trips;
+    // 5 April 2025 falls in the window to 30 September, not the one to 31 December.
+    expect(schengenCheck(trips, { from: '2025-09-30', to: '2025-09-30' })?.unknownDays).toBe(1);
+    expect(schengenCheck(trips, { from: '2025-12-31', to: '2025-12-31' })?.unknownDays).toBe(0);
+    // Nor does a day after the window's end count.
+    expect(schengenCheck(trips, { from: '2025-04-04', to: '2025-04-04' })?.unknownDays).toBe(0);
   });
 
   it('has nothing to report with no travel', () => {

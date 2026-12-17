@@ -1598,19 +1598,8 @@ func (s *Store) ListUnresolvedFlightParts(ctx context.Context) ([]FlightPartRow,
 // FlightDetailFor loads the flight satellite for a part, or (nil, nil) if none.
 func (s *Store) FlightDetailFor(ctx context.Context, partID int64) (*FlightDetail, error) {
 	var d FlightDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, ident, icao24, callsign, scheduled_out, scheduled_in,
-			estimated_out, estimated_in, actual_out, actual_in, origin_iata,
-			dest_iata, flight_status, last_polled_at, last_resolved_at,
-			COALESCE(origin_gate,''), COALESCE(dest_gate,''),
-			COALESCE(origin_terminal,''), COALESCE(dest_terminal,''),
-			COALESCE(aircraft_type,''), COALESCE(dest_baggage_belt,''), resolved
-		FROM flight_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Ident, &d.ICAO24, &d.Callsign, &d.ScheduledOut,
-		&d.ScheduledIn, &d.EstimatedOut, &d.EstimatedIn, &d.ActualOut, &d.ActualIn,
-		&d.OriginIATA, &d.DestIATA, &d.FlightStatus, &d.LastPolledAt, &d.LastResolvedAt,
-		&d.OriginGate, &d.DestGate, &d.OriginTerminal, &d.DestTerminal,
-		&d.AircraftType, &d.DestBaggageBelt, &d.Resolved)
+	err := scanFlightDetail(s.pool.QueryRow(ctx,
+		`SELECT `+flightDetailCols+` FROM flight_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
@@ -1620,25 +1609,50 @@ func (s *Store) FlightDetailFor(ctx context.Context, partID int64) (*FlightDetai
 	return &d, nil
 }
 
+const flightDetailCols = `plan_part_id, ident, icao24, callsign, scheduled_out, scheduled_in,
+	estimated_out, estimated_in, actual_out, actual_in, origin_iata,
+	dest_iata, flight_status, last_polled_at, last_resolved_at,
+	COALESCE(origin_gate,''), COALESCE(dest_gate,''),
+	COALESCE(origin_terminal,''), COALESCE(dest_terminal,''),
+	COALESCE(aircraft_type,''), COALESCE(dest_baggage_belt,''), resolved`
+
+func scanFlightDetail(row pgx.Row, d *FlightDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Ident, &d.ICAO24, &d.Callsign, &d.ScheduledOut,
+		&d.ScheduledIn, &d.EstimatedOut, &d.EstimatedIn, &d.ActualOut, &d.ActualIn,
+		&d.OriginIATA, &d.DestIATA, &d.FlightStatus, &d.LastPolledAt, &d.LastResolvedAt,
+		&d.OriginGate, &d.DestGate, &d.OriginTerminal, &d.DestTerminal,
+		&d.AircraftType, &d.DestBaggageBelt, &d.Resolved); err != nil {
+		return err
+	}
+	return nil
+}
+
 // HotelDetailFor loads the hotel satellite for a part, or (nil, nil) if none.
 func (s *Store) HotelDetailFor(ctx context.Context, partID int64) (*HotelDetail, error) {
 	var d HotelDetail
-	var ci, co *time.Time
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, property_name, address, phone, room_type, kind, guests,
-			standard_checkin, standard_checkout
-		FROM hotel_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.PropertyName, &d.Address, &d.Phone, &d.RoomType, &d.Kind,
-		&d.Guests, &ci, &co)
+	err := scanHotelDetail(s.pool.QueryRow(ctx,
+		`SELECT `+hotelDetailCols+` FROM hotel_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
+	return &d, nil
+}
+
+const hotelDetailCols = `plan_part_id, property_name, address, phone, room_type, kind, guests,
+	standard_checkin, standard_checkout`
+
+func scanHotelDetail(row pgx.Row, d *HotelDetail) error {
+	var ci, co *time.Time
+	if err := row.Scan(&d.PlanPartID, &d.PropertyName, &d.Address, &d.Phone, &d.RoomType, &d.Kind,
+		&d.Guests, &ci, &co); err != nil {
+		return err
+	}
 	d.StandardCheckin = formatTimeOfDay(ci)
 	d.StandardCheckout = formatTimeOfDay(co)
-	return &d, nil
+	return nil
 }
 
 // formatTimeOfDay renders a pg TIME (decoded as a time.Time on the zero date)
@@ -1654,60 +1668,79 @@ func formatTimeOfDay(t *time.Time) *string {
 // TrainDetailFor loads the train satellite for a part, or (nil, nil) if none.
 func (s *Store) TrainDetailFor(ctx context.Context, partID int64) (*TrainDetail, error) {
 	var d TrainDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, operator, service_no, coach, seat, class, platform
-		FROM train_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Operator, &d.ServiceNo, &d.Coach, &d.Seat, &d.Class, &d.Platform)
+	err := scanTrainDetail(s.pool.QueryRow(ctx,
+		`SELECT `+trainDetailCols+` FROM train_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const trainDetailCols = `plan_part_id, operator, service_no, coach, seat, class, platform`
+
+func scanTrainDetail(row pgx.Row, d *TrainDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Operator, &d.ServiceNo, &d.Coach, &d.Seat, &d.Class, &d.Platform); err != nil {
+		return err
+	}
+	return nil
 }
 
 // GroundDetailFor loads the ground satellite for a part, or (nil, nil) if none.
 func (s *Store) GroundDetailFor(ctx context.Context, partID int64) (*GroundDetail, error) {
 	var d GroundDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, provider, phone, vehicle, driver, pax
-		FROM ground_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Provider, &d.Phone, &d.Vehicle, &d.Driver, &d.Pax)
+	err := scanGroundDetail(s.pool.QueryRow(ctx,
+		`SELECT `+groundDetailCols+` FROM ground_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const groundDetailCols = `plan_part_id, provider, phone, vehicle, driver, pax`
+
+func scanGroundDetail(row pgx.Row, d *GroundDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Provider, &d.Phone, &d.Vehicle, &d.Driver, &d.Pax); err != nil {
+		return err
+	}
+	return nil
 }
 
 // DiningDetailFor loads the dining satellite for a part, or (nil, nil) if none.
 func (s *Store) DiningDetailFor(ctx context.Context, partID int64) (*DiningDetail, error) {
 	var d DiningDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, party_size, reservation_name, phone
-		FROM dining_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.PartySize, &d.ReservationName, &d.Phone)
+	err := scanDiningDetail(s.pool.QueryRow(ctx,
+		`SELECT `+diningDetailCols+` FROM dining_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const diningDetailCols = `plan_part_id, party_size, reservation_name, phone`
+
+func scanDiningDetail(row pgx.Row, d *DiningDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.PartySize, &d.ReservationName, &d.Phone); err != nil {
+		return err
+	}
+	return nil
 }
 
 // ExcursionDetailFor loads the excursion satellite for a part, or (nil, nil).
 func (s *Store) ExcursionDetailFor(ctx context.Context, partID int64) (*ExcursionDetail, error) {
 	var d ExcursionDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, provider, ticket_count
-		FROM excursion_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Provider, &d.TicketCount)
+	err := scanExcursionDetail(s.pool.QueryRow(ctx,
+		`SELECT `+excursionDetailCols+` FROM excursion_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
@@ -1715,20 +1748,36 @@ func (s *Store) ExcursionDetailFor(ctx context.Context, partID int64) (*Excursio
 	return &d, nil
 }
 
+const excursionDetailCols = `plan_part_id, provider, ticket_count`
+
+func scanExcursionDetail(row pgx.Row, d *ExcursionDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Provider, &d.TicketCount); err != nil {
+		return err
+	}
+	return nil
+}
+
 // IceCreamDetailFor loads the ice-cream satellite for a part, or (nil, nil).
 func (s *Store) IceCreamDetailFor(ctx context.Context, partID int64) (*IceCreamDetail, error) {
 	var d IceCreamDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, rating, what_ordered
-		FROM ice_cream_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Rating, &d.WhatOrdered)
+	err := scanIceCreamDetail(s.pool.QueryRow(ctx,
+		`SELECT `+iceCreamDetailCols+` FROM ice_cream_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const iceCreamDetailCols = `plan_part_id, rating, what_ordered`
+
+func scanIceCreamDetail(row pgx.Row, d *IceCreamDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Rating, &d.WhatOrdered); err != nil {
+		return err
+	}
+	return nil
 }
 
 // IceCreamDetailUpdate carries the editable ice-cream fields; a nil pointer
@@ -1757,19 +1806,26 @@ func (s *Store) UpdateIceCreamDetail(ctx context.Context, partID int64, up IceCr
 // (nil, nil).
 func (s *Store) VehicleHireDetailFor(ctx context.Context, partID int64) (*VehicleHireDetail, error) {
 	var d VehicleHireDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, category, vehicle, transmission, fuel_policy, mileage,
-			excess_amount, excess_currency, deposit_amount, deposit_currency
-		FROM vehicle_hire_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Category, &d.Vehicle, &d.Transmission, &d.FuelPolicy, &d.Mileage,
-		&d.ExcessAmount, &d.ExcessCurrency, &d.DepositAmount, &d.DepositCurrency)
+	err := scanVehicleHireDetail(s.pool.QueryRow(ctx,
+		`SELECT `+vehicleHireDetailCols+` FROM vehicle_hire_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const vehicleHireDetailCols = `plan_part_id, category, vehicle, transmission, fuel_policy, mileage,
+	excess_amount, excess_currency, deposit_amount, deposit_currency`
+
+func scanVehicleHireDetail(row pgx.Row, d *VehicleHireDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Category, &d.Vehicle, &d.Transmission, &d.FuelPolicy, &d.Mileage,
+		&d.ExcessAmount, &d.ExcessCurrency, &d.DepositAmount, &d.DepositCurrency); err != nil {
+		return err
+	}
+	return nil
 }
 
 // VehicleHireDetailUpdate carries the editable subset of a vehicle-hire
@@ -1933,12 +1989,10 @@ func (s *Store) UpdateExcursionDetail(ctx context.Context, partID int64, up Excu
 // MeetingDetailFor loads the meeting satellite for a part, or (nil, nil).
 func (s *Store) MeetingDetailFor(ctx context.Context, partID int64) (*MeetingDetail, error) {
 	var d MeetingDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, location, organiser, platform
-		FROM meeting_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Location, &d.Organiser, &d.Platform)
+	err := scanMeetingDetail(s.pool.QueryRow(ctx,
+		`SELECT `+meetingDetailCols+` FROM meeting_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
@@ -1946,20 +2000,36 @@ func (s *Store) MeetingDetailFor(ctx context.Context, partID int64) (*MeetingDet
 	return &d, nil
 }
 
+const meetingDetailCols = `plan_part_id, location, organiser, platform`
+
+func scanMeetingDetail(row pgx.Row, d *MeetingDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Location, &d.Organiser, &d.Platform); err != nil {
+		return err
+	}
+	return nil
+}
+
 // EventDetailFor loads the event satellite for a part, or (nil, nil).
 func (s *Store) EventDetailFor(ctx context.Context, partID int64) (*EventDetail, error) {
 	var d EventDetail
-	err := s.pool.QueryRow(ctx, `
-		SELECT plan_part_id, performer, category, venue_area, url
-		FROM event_details WHERE plan_part_id = $1`, partID).Scan(
-		&d.PlanPartID, &d.Performer, &d.Category, &d.VenueArea, &d.URL)
+	err := scanEventDetail(s.pool.QueryRow(ctx,
+		`SELECT `+eventDetailCols+` FROM event_details WHERE plan_part_id = $1`, partID), &d)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil
+		return nil, nil //nolint:nilnil // genuine "no satellite"
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+const eventDetailCols = `plan_part_id, performer, category, venue_area, url`
+
+func scanEventDetail(row pgx.Row, d *EventDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.Performer, &d.Category, &d.VenueArea, &d.URL); err != nil {
+		return err
+	}
+	return nil
 }
 
 // ----- Passengers (the trigger keeps trip_members in sync) -----

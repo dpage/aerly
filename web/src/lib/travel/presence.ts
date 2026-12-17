@@ -135,12 +135,16 @@ export interface SchengenCheck {
   peak: { date: string; count: number };
   /** True when either is over 90. */
   over: boolean;
+  /** Trip dates in the 180 days to asAt with nothing placing you anywhere:
+   * the count leaves them out, so it may read low. */
+  unknownDays: number;
 }
 
 /** The Schengen 90/180 count: for a date R, the number of distinct dates from
  * R-179 to R spent in a member state. Reported as at the range's end, with the
  * highest count for any date in the range. An open end of the range takes the
- * first or last date with plans. Null when there are no plans at all. */
+ * first or last date with plans. Also counts the trip dates in that last
+ * window with no location recorded. Null when there are no plans at all. */
 export function schengenCheck(trips: PreparedTrip[], range: DateRange): SchengenCheck | null {
   const presence = presenceByDate(trips);
   if (presence.size === 0) return null;
@@ -160,7 +164,19 @@ export function schengenCheck(trips: PreparedTrip[], range: DateRange): Schengen
     if (count > peak.count) peak = { date: r, count };
   }
   const asAt = { date: to, count };
-  return { asAt, peak, over: asAt.count > LIMIT || peak.count > LIMIT };
+  const windowStart = addDays(to, -(WINDOW - 1));
+  const unknown = new Set<string>();
+  for (const t of trips) {
+    for (const d of tripDays(t)) {
+      if (d >= windowStart && d <= to && !presence.has(d)) unknown.add(d);
+    }
+  }
+  return {
+    asAt,
+    peak,
+    over: asAt.count > LIMIT || peak.count > LIMIT,
+    unknownDays: unknown.size,
+  };
 }
 
 const RULE =

@@ -97,6 +97,13 @@ export default function DaysPerCountrySection({ days, schengen, range }: Props) 
             The highest in this period is {plural(schengen.peak.count, 'day')}, on{' '}
             {formatDate(schengen.peak.date)}.{schengen.over && ' That is over the 90-day limit.'}
           </Typography>
+          {schengen.unknownDays > 0 && (
+            <Typography variant="body2" data-testid="schengen-unknown">
+              {plural(schengen.unknownDays, 'day')} of your trips in these 180 days{' '}
+              {schengen.unknownDays === 1 ? 'has' : 'have'} no location recorded, so the count may
+              be too low.
+            </Typography>
+          )}
         </Alert>
       )}
     </Box>

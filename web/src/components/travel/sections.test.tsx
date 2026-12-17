@@ -332,6 +332,7 @@ describe('DaysPerCountrySection', () => {
           asAt: { date: '2026-12-31', count: 40 },
           peak: { date: '2026-06-01', count: 95 },
           over: true,
+          unknownDays: 3,
         }}
       />,
     );
@@ -342,6 +343,40 @@ describe('DaysPerCountrySection', () => {
     const check = screen.getByTestId('schengen-check');
     expect(check).toHaveTextContent('40 of 90 days in the 180 days to 31 Dec 2026');
     expect(check).toHaveTextContent('95 days, on 1 Jun 2026. That is over the 90-day limit.');
+    expect(screen.getByTestId('schengen-unknown')).toHaveTextContent(
+      '3 days of your trips in these 180 days have no location recorded, so the count may be too low.',
+    );
+  });
+
+  it('says when one day in the Schengen window has no location, and nothing when none do', () => {
+    const { rerender } = render(
+      <DaysPerCountrySection
+        days={days}
+        range={range}
+        schengen={{
+          asAt: { date: '2026-12-31', count: 10 },
+          peak: { date: '2026-12-31', count: 10 },
+          over: false,
+          unknownDays: 1,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('schengen-unknown')).toHaveTextContent(
+      '1 day of your trips in these 180 days has no location recorded',
+    );
+    rerender(
+      <DaysPerCountrySection
+        days={days}
+        range={range}
+        schengen={{
+          asAt: { date: '2026-12-31', count: 10 },
+          peak: { date: '2026-12-31', count: 10 },
+          over: false,
+          unknownDays: 0,
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('schengen-unknown')).not.toBeInTheDocument();
   });
 
   it('leaves out the Schengen check with no Schengen days, and says when there are no days', () => {
@@ -353,6 +388,7 @@ describe('DaysPerCountrySection', () => {
           asAt: { date: '2026-12-31', count: 0 },
           peak: { date: '2026-01-01', count: 0 },
           over: false,
+          unknownDays: 0,
         }}
       />,
     );
