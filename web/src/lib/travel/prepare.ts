@@ -23,8 +23,8 @@ import { addDays, dateRange } from './dates';
  *   Transport counts only where it arrives, and not then when the arrival is
  *   a connection (the trip's next transport leaves the same city within six
  *   hours with nothing else planned there in between) or is back where the
- *   trip's first journey left from (or, if that is unknown, where its last
- *   journey ended).
+ *   trip's first journey left from (or, if that is unknown, where the last
+ *   journey with a known end arrived).
  *
  * Every date is the local date at that end of the part, in its own zone. */
 
@@ -193,11 +193,16 @@ function isConnection(parts: TravelPart[], i: number, to: Place): boolean {
 function tripVisits(parts: TravelPart[]): Visit[] {
   const out: Visit[] = [];
   // Home: where the first journey left from. When that is unknown (a taxi to
-  // the airport with no pickup address), where the last journey ended, so
-  // the ride home is not counted as a visit; the airport city would not do.
+  // the airport with no pickup address), where the last journey with a known
+  // end arrived, so the trip home is not counted as a visit; the airport city
+  // would not do. A one-way trip loses its final arrival this way, though
+  // nights stayed there still count.
   const journeys = parts.filter((tp) => isTransport(tp.type));
-  const last = journeys.length > 1 ? journeys[journeys.length - 1] : undefined;
-  const origin = journeys[0]?.from?.key ?? last?.to?.key;
+  let lastEnd: string | undefined;
+  if (journeys.length > 1) {
+    for (const tp of journeys) if (tp.to) lastEnd = tp.to.key;
+  }
+  const origin = journeys[0]?.from?.key ?? lastEnd;
   parts.forEach((tp, i) => {
     const add = (date: string, place: Place | null) => {
       if (place) out.push({ date, tripId: tp.tripId, place });

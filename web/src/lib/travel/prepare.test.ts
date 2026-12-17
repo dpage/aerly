@@ -448,6 +448,52 @@ describe('visits', () => {
     ]);
   });
 
+  it('takes the origin from the last known arrival when the taxis have no places', () => {
+    // Taxis with no addresses either way: home is where the flight home lands.
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'ground',
+          start: '2025-07-01T05:00',
+          end: '2025-07-01T06:00',
+          from: null,
+        }),
+        travelPart({ start: '2025-07-01T08:00', end: '2025-07-01T10:15', from: LONDON, to: PARIS }),
+        travelPart({ start: '2025-07-03T18:00', end: '2025-07-03T18:30', from: PARIS, to: LONDON }),
+        travelPart({
+          type: 'ground',
+          start: '2025-07-03T19:00',
+          end: '2025-07-03T20:00',
+          from: null,
+        }),
+      ]),
+    );
+    expect(visitKeys(only(p.trips))).toEqual(['2025-07-01 fr|paris']);
+  });
+
+  it('treats the last known arrival as home even when the trip ends elsewhere', () => {
+    // A one-way trip with no start place loses its final arrival as a visit.
+    const p = prepare(
+      travelResponse([
+        travelPart({
+          type: 'ground',
+          start: '2025-07-01T05:00',
+          end: '2025-07-01T06:00',
+          from: null,
+        }),
+        travelPart({ start: '2025-07-01T08:00', end: '2025-07-01T10:15', from: LONDON, to: PARIS }),
+        travelPart({ start: '2025-07-03T18:00', end: '2025-07-03T20:00', from: PARIS, to: ROME }),
+        travelPart({
+          type: 'ground',
+          start: '2025-07-03T21:00',
+          end: '2025-07-03T22:00',
+          from: null,
+        }),
+      ]),
+    );
+    expect(visitKeys(only(p.trips))).toEqual(['2025-07-01 fr|paris']);
+  });
+
   it('counts the end of a lone journey with no start place', () => {
     const p = prepare(
       travelResponse([
