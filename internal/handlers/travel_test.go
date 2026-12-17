@@ -98,8 +98,12 @@ func TestMyTravel(t *testing.T) {
 	must(e.store.AddTripMember(ctx, trip3, viewer, "viewer"))
 	_, sharedPart := travelPlan(t, e, trip3, owner, "hotel", "Shared Hotel", day)
 
-	// Trip 4: the viewer's own trip, booked for someone else.
+	// Trip 4: the viewer's own trip, booked for someone else, so they have
+	// taken themselves off it as a passenger.
 	trip4 := newTrip(t, e, viewer, "Organised for a friend")
+	if w := e.req(t, "DELETE", "/api/trips/"+itoa(trip4)+"/passengers/"+itoa(viewer), nil, viewer); w.Code != http.StatusNoContent {
+		t.Fatalf("remove self as passenger = %d %s", w.Code, w.Body.String())
+	}
 	_, organisedPart := travelPlan(t, e, trip4, viewer, "hotel", "Organised Hotel", day)
 
 	w := e.req(t, "GET", "/api/me/travel", nil, viewer)

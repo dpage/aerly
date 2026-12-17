@@ -120,6 +120,47 @@ describe('TripMembersDialog', () => {
     expect(screen.getByText('owner')).toBeInTheDocument();
   });
 
+  it('lets the owner take themselves off as a passenger and stay owner (#196)', async () => {
+    h.removeTripPassenger.mockResolvedValue(undefined);
+    render_([{ user_id: 100, role: 'owner' }], 'owner', [100]);
+
+    expect(screen.getByText('owner')).toBeInTheDocument();
+    const box = screen.getByRole('checkbox', { name: 'Me is a passenger' });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+
+    await waitFor(() => expect(h.removeTripPassenger).toHaveBeenCalledWith(7, 100));
+    expect(h.removeTripMember).not.toHaveBeenCalled();
+  });
+
+  it('lets the owner add themselves back as a passenger, reporting a failure (#196)', async () => {
+    h.addTripPassenger.mockRejectedValue(new Error('boom'));
+    render_([{ user_id: 100, role: 'owner' }]);
+
+    const box = screen.getByRole('checkbox', { name: 'Me is a passenger' });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+
+    await waitFor(() => expect(h.addTripPassenger).toHaveBeenCalledWith(7, 100));
+    await waitFor(() => expect(h.setError).toHaveBeenCalledWith('boom'));
+  });
+
+  it("shows a viewer the owner's passenger status read-only (#196)", () => {
+    h.state.me = user({ id: 2, username: 'bob', name: 'Bob' });
+    render_(
+      [
+        { user_id: 100, role: 'owner' },
+        { user_id: 2, role: 'viewer' },
+      ],
+      'viewer',
+      [100],
+    );
+
+    expect(screen.getByText('owner')).toBeInTheDocument();
+    expect(screen.getAllByText('passenger')).toHaveLength(1);
+    expect(screen.queryByRole('checkbox', { name: /is a passenger/ })).not.toBeInTheDocument();
+  });
+
   it('adds a friend as a viewer', async () => {
     h.addTripMember.mockResolvedValue(undefined);
     render_([{ user_id: 100, role: 'owner' }]);

@@ -433,6 +433,11 @@ func TestIngest_PlanCapture_AutoCreatesTrip(t *testing.T) {
 	if plans[0].Type != "hotel" || plans[0].Source != "email" {
 		t.Errorf("plan = %+v, want hotel/email", plans[0])
 	}
+	// The sender starts as a passenger on the trip ingest created for them.
+	pax, err := h.store.TripPassengers(ctx, trips[0].ID)
+	if err != nil || len(pax) != 1 || pax[0] != u.ID {
+		t.Errorf("trip passengers = %v, %v; want [%d]", pax, err, u.ID)
+	}
 }
 
 // TestIngest_PlanCapture_NamesTripFromDestination verifies an auto-created trip

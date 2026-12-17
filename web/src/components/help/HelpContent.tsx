@@ -414,7 +414,7 @@ export const HELP_PAGES: HelpPage[] = [
         />
         <FeatureItem
           title="Passenger"
-          description="Someone travelling on the whole trip (e.g. your partner). They become a passenger on every plan — existing and future — so they see all of it (except plans hidden from them), and it shows up under their own My trips."
+          description="Someone travelling on the whole trip (e.g. your partner). They become a passenger on every plan — existing and future — so they see all of it (except plans hidden from them), and it shows up under their own My trips. Whoever creates a trip starts as a passenger on it; if you're organising it for someone else, untick Passenger beside your name in Share trip and you'll stay the owner."
         />
         <Body>You can only add people who are already your friends.</Body>
         <FeatureItem
@@ -521,9 +521,10 @@ export const HELP_PAGES: HelpPage[] = [
         <SectionTitle>Travel history</SectionTitle>
         <Body>
           Choose Travel history from the account menu for a page of where you have been, or are
-          going, built from the plans on your trips. Pick a period (this year, last year, the last
-          12 months, all time or your own dates), switch between Past and Upcoming, or search for a
-          city or country to see only the trips that went there.
+          going, built from the plans you're a passenger on, either on the plan itself or on its
+          whole trip. Pick a period (this year, last year, the last 12 months, all time or your own
+          dates), switch between Past and Upcoming, or search for a city or country to see only the
+          trips that went there.
         </Body>
         <FeatureItem
           title="What counts"

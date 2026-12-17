@@ -115,8 +115,9 @@ func TestCreatePlanWithPassengerAndVisibilityG2(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", w.Code, w.Body.String())
 	}
-	if ids := decodeBody[map[string]any](t, w)["passenger_ids"].([]any); len(ids) != 1 {
-		t.Errorf("passenger_ids = %v, want 1", ids)
+	// The friend, plus the owner, who is a passenger on the trip they created.
+	if ids := decodeBody[map[string]any](t, w)["passenger_ids"].([]any); len(ids) != 2 {
+		t.Errorf("passenger_ids = %v, want 2", ids)
 	}
 }
 

@@ -130,6 +130,23 @@ func TestG2CreateTripInnerErrors(t *testing.T) {
 	}
 }
 
+// TestG2CreateTripPassengerInsertError covers CreateTrip's error branch for
+// the creator's trip_passengers row (issue #196), which runs after the owner
+// membership is written.
+func TestG2CreateTripPassengerInsertError(t *testing.T) {
+	s := newStore(t)
+	if s == nil {
+		return
+	}
+	owner := mkUser(t, s)
+	if _, err := s.pool.Exec(ctx, `ALTER TABLE trip_passengers RENAME TO trip_passengers_x`); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if _, err := s.CreateTrip(ctx, CreateTripPayload{Name: "Boom"}, owner); err == nil {
+		t.Error("CreateTrip should fail when trip_passengers is gone")
+	}
+}
+
 func TestG2ConsumePendingSharesTxErrors(t *testing.T) {
 	s := newStore(t)
 	if s == nil {
