@@ -272,6 +272,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	// Upcoming-plan reminders (issue #11): trip-level opt-in + per-plan override.
 	mux.Handle("PUT /api/trips/{id}/reminder", req(http.HandlerFunc(a.setTripReminder)))
 	mux.Handle("DELETE /api/trips/{id}/reminder", req(http.HandlerFunc(a.deleteTripReminder)))
+	mux.Handle("PUT /api/trips/{id}/no-checked-bags", req(http.HandlerFunc(a.setTripNoCheckedBags)))
+	mux.Handle("DELETE /api/trips/{id}/no-checked-bags", req(http.HandlerFunc(a.clearTripNoCheckedBags)))
 	mux.Handle("PUT /api/plans/{id}/reminder", req(http.HandlerFunc(a.setPlanReminder)))
 	mux.Handle("DELETE /api/plans/{id}/reminder", req(http.HandlerFunc(a.deletePlanReminder)))
 }

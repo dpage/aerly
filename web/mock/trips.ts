@@ -66,6 +66,7 @@ function makeTrip(
     country_code: countryCode,
     reminder_opted_in: false,
     reminder_lead_hours: 24,
+    no_checked_bags: false,
     created_at: startsOn + 'T00:00:00Z',
     updated_at: startsOn + 'T00:00:00Z',
   };

@@ -130,6 +130,9 @@ type AlertRecipient struct {
 	MinDelayMin int
 	EmailAddr   string // newest verified address, "" when none
 	HomeTZ      string // home zone, "" when unset
+	// NoCheckedBags is set when the user has said they have no checked bags on
+	// the plan's trip (issue #180), so baggage belt alerts skip them.
+	NoCheckedBags bool
 }
 
 // AlertRecipientsWithPrefs returns the plan's recipient set (owner + passengers
@@ -155,7 +158,12 @@ func (s *Store) AlertRecipientsWithPrefs(ctx context.Context, planID int64) ([]A
 		           WHERE e.user_id = r.uid AND e.verified = TRUE
 		           ORDER BY e.verified_at DESC NULLS LAST, e.id DESC
 		           LIMIT 1
-		       ), '')
+		       ), ''),
+		       EXISTS (
+		           SELECT 1 FROM trip_no_checked_bags nb
+		           JOIN plans p ON p.trip_id = nb.trip_id
+		           WHERE p.id = $1 AND nb.user_id = r.uid
+		       )
 		FROM (SELECT DISTINCT uid FROM recip) r
 		JOIN users u ON u.id = r.uid
 		LEFT JOIN alert_prefs ap ON ap.user_id = r.uid
@@ -167,7 +175,7 @@ func (s *Store) AlertRecipientsWithPrefs(ctx context.Context, planID int64) ([]A
 	var out []AlertRecipient
 	for rows.Next() {
 		var ar AlertRecipient
-		if err := rows.Scan(&ar.UserID, &ar.InApp, &ar.Email, &ar.MinDelayMin, &ar.HomeTZ, &ar.EmailAddr); err != nil {
+		if err := rows.Scan(&ar.UserID, &ar.InApp, &ar.Email, &ar.MinDelayMin, &ar.HomeTZ, &ar.EmailAddr, &ar.NoCheckedBags); err != nil {
 			return nil, err
 		}
 		out = append(out, ar)

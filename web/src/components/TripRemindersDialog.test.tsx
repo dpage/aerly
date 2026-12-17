@@ -6,6 +6,10 @@ vi.mock('./TripReminderToggle', () => ({
   default: ({ trip }: { trip: { id: number } }) => <div data-testid="toggle">trip {trip.id}</div>,
 }));
 
+vi.mock('./TripNoCheckedBagsToggle', () => ({
+  default: ({ trip }: { trip: { id: number } }) => <div data-testid="bags">bags {trip.id}</div>,
+}));
+
 import TripRemindersDialog from './TripRemindersDialog';
 import type { Trip } from '../api/types';
 
@@ -16,6 +20,7 @@ describe('TripRemindersDialog', () => {
     render(<TripRemindersDialog open={false} trip={trip} onClose={() => {}} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('toggle')).toBeInTheDocument();
+    expect(screen.getByTestId('bags')).toBeInTheDocument();
   });
 
   it('shows the trip reminder toggle and explains the delivery channels', () => {
@@ -23,6 +28,8 @@ describe('TripRemindersDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Reminders' })).toBeInTheDocument();
     expect(screen.getByTestId('toggle')).toHaveTextContent('trip 7');
     expect(screen.getByText(/in-app and by email/i)).toBeInTheDocument();
+    expect(screen.getByTestId('bags')).toHaveTextContent('bags 7');
+    expect(screen.getByText(/baggage belt/i)).toBeInTheDocument();
   });
 
   it('closes via Done', async () => {

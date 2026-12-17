@@ -349,6 +349,9 @@ export interface Trip {
    * exists; reminder_lead_hours is the lead time (default 24). */
   reminder_opted_in: boolean;
   reminder_lead_hours: number;
+  /** Viewer's "no checked bags on this trip" flag (#180): when true, baggage
+   * belt alerts are not sent to them. */
+  no_checked_bags: boolean;
   created_at: string;
   updated_at: string;
 }

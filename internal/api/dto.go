@@ -499,6 +499,9 @@ type TripDTO struct {
 	// upcoming-plan reminder opt-in (issue #11), projected per-viewer.
 	ReminderOptedIn   bool `json:"reminder_opted_in"`
 	ReminderLeadHours int  `json:"reminder_lead_hours"`
+	// NoCheckedBags is the requesting viewer's "no checked bags on this trip"
+	// flag (issue #180): when set, baggage belt alerts are not sent to them.
+	NoCheckedBags bool `json:"no_checked_bags"`
 	// ShareAllFriendsRole is the persistent "share with all friends" role
 	// ("viewer"|"editor") granted to every accepted friend; omitted when off.
 	ShareAllFriendsRole string `json:"share_all_friends_role,omitempty"`
