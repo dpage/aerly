@@ -897,6 +897,18 @@ export interface MovePlanInput {
   trip_id: number;
 }
 
+/** POST /api/trips/{id}/merge: move every plan into trip_id, optionally
+ * deleting the emptied source trip (owner only). */
+export interface MergeTripInput {
+  trip_id: number;
+  delete_source: boolean;
+}
+
+export interface MergeTripResult {
+  moved: number;
+  source_deleted: boolean;
+}
+
 /** Fold the given plans into a primary plan as one multi-part booking (#12). */
 export interface LinkPlansInput {
   plan_ids: number[];

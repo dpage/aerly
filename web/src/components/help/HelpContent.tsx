@@ -185,6 +185,10 @@ export const HELP_PAGES: HelpPage[] = [
           title="Edit / Delete"
           description="Use Edit on the trip page to change its name, dates and tags. The owner can also delete the trip there."
         />
+        <FeatureItem
+          title="Merge two trips"
+          description="If one journey ended up as two trips (say, bookings imported on separate references), open Edit on the trip you want to empty and choose Merge… to move all of its plans into another trip you can edit. The owner can tick Delete afterwards to remove the emptied trip in the same step."
+        />
       </Box>
     ),
   },

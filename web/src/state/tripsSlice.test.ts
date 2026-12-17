@@ -17,6 +17,7 @@ vi.mock('../api/client', () => ({
     createTrip: vi.fn(),
     updateTrip: vi.fn(),
     deleteTrip: vi.fn(),
+    mergeTrip: vi.fn(),
     addTripMember: vi.fn(),
     removeTripMember: vi.fn(),
     addTripPassenger: vi.fn(),
@@ -229,6 +230,39 @@ describe('deleteTrip', () => {
     mockApi.deleteTrip.mockResolvedValue(undefined);
     await useStore.getState().deleteTrip(1);
     expect(useStore.getState().currentTrip?.id).toBe(2);
+  });
+});
+
+describe('mergeTrip', () => {
+  it('drops a deleted source trip and clears currentTrip when it matches', async () => {
+    useStore.setState({
+      trips: [trip({ id: 1 }), trip({ id: 2 })],
+      currentTrip: tripWithPlans({ id: 1 }),
+    });
+    mockApi.mergeTrip.mockResolvedValue({ moved: 3, source_deleted: true });
+    const result = await useStore.getState().mergeTrip(1, 2, true);
+    expect(mockApi.mergeTrip).toHaveBeenCalledWith(1, { trip_id: 2, delete_source: true });
+    expect(result).toEqual({ moved: 3, source_deleted: true });
+    const s = useStore.getState();
+    expect(s.trips.map((t) => t.id)).toEqual([2]);
+    expect(s.currentTrip).toBeNull();
+  });
+
+  it('keeps a deleted source out of trips but leaves an unrelated currentTrip', async () => {
+    useStore.setState({
+      trips: [trip({ id: 1 }), trip({ id: 2 })],
+      currentTrip: tripWithPlans({ id: 2 }),
+    });
+    mockApi.mergeTrip.mockResolvedValue({ moved: 1, source_deleted: true });
+    await useStore.getState().mergeTrip(1, 2, true);
+    expect(useStore.getState().currentTrip?.id).toBe(2);
+  });
+
+  it('leaves the trips alone when the source is kept', async () => {
+    useStore.setState({ trips: [trip({ id: 1 }), trip({ id: 2 })] });
+    mockApi.mergeTrip.mockResolvedValue({ moved: 1, source_deleted: false });
+    await useStore.getState().mergeTrip(1, 2, false);
+    expect(useStore.getState().trips.map((t) => t.id)).toEqual([1, 2]);
   });
 });
 

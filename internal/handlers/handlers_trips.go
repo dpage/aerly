@@ -242,6 +242,61 @@ func (a *API) deleteTrip(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// mergeTripReq is the body of POST /api/trips/{id}/merge.
+type mergeTripReq struct {
+	TripID       int64 `json:"trip_id"`
+	DeleteSource bool  `json:"delete_source"`
+}
+
+// mergeTrip moves every plan in the path trip into the trip named in the body,
+// and optionally deletes the emptied source trip (issue #175). It needs the
+// same rights as moving each plan one at a time (editor on both trips), plus
+// ownership of the source trip when deleting it, as deleteTrip does.
+func (a *API) mergeTrip(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid ID.")
+		return
+	}
+	var in mergeTripReq
+	if err := decode(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if in.TripID == 0 {
+		writeError(w, http.StatusBadRequest, "Missing trip_id.")
+		return
+	}
+	if in.TripID == id {
+		writeError(w, http.StatusBadRequest, "Cannot merge a trip into itself.")
+		return
+	}
+	me := auth.UserFrom(r.Context())
+	if err := a.requireTripEdit(r.Context(), id, me, w); err != nil {
+		return
+	}
+	if err := a.requireTripEdit(r.Context(), in.TripID, me, w); err != nil {
+		return
+	}
+	if in.DeleteSource {
+		if err := a.requireTripOwner(r.Context(), id, me, w); err != nil {
+			return
+		}
+		// As in deleteTrip, resolve the source's member set before it goes.
+		a.publishTripUpdated(r.Context(), id)
+	}
+	moved, err := a.Store.MergeTripPlans(r.Context(), id, in.TripID, in.DeleteSource)
+	if err != nil {
+		handleStoreErr(w, err)
+		return
+	}
+	if !in.DeleteSource {
+		a.publishTripUpdated(r.Context(), id)
+	}
+	a.publishTripUpdated(r.Context(), in.TripID)
+	writeJSON(w, http.StatusOK, map[string]any{"moved": moved, "source_deleted": in.DeleteSource})
+}
+
 func (a *API) addTripMember(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {

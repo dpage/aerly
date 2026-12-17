@@ -429,6 +429,13 @@ describe('every api.* method calls fetch with the right method/path/body', () =>
     await api.deleteTrip(8);
   });
 
+  it('mergeTrip', async () => {
+    await api.mergeTrip(8, { trip_id: 9, delete_source: true });
+    expect(last()[0]).toBe('/api/trips/8/merge');
+    expect(last()[1]?.method).toBe('POST');
+    expect(JSON.parse(String(last()[1]?.body))).toEqual({ trip_id: 9, delete_source: true });
+  });
+
   it('addTripMember', async () => {
     await api.addTripMember(8, { user_id: 2, role: 'viewer' });
     expect(last()[0]).toBe('/api/trips/8/members');

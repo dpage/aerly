@@ -820,17 +820,92 @@ func (s *Store) DeletePlan(ctx context.Context, id int64) error {
 // Visibility is thereafter evaluated against the destination trip's membership
 // by the §4 predicate — any passenger or visibility-member who isn't on the new
 // trip simply goes inert (the predicate's trip_members gate fails first).
+// The plan's flight alerts and notifications also carry a trip id, so they are
+// repointed too: their inbox links then open the trip the plan now lives in,
+// and deleting the old trip no longer takes them with it.
 func (s *Store) MovePlan(ctx context.Context, planID, destTripID int64) error {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE plans SET trip_id = $2, updated_at = NOW() WHERE id = $1`,
-		planID, destTripID)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	defer tx.Rollback(ctx)
+	moved, err := movePlansTx(ctx, tx, `id = $1`, planID, destTripID)
+	if err != nil {
+		return err
+	}
+	if moved == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
+}
+
+// MergeTripPlans moves every plan in srcTripID into destTripID, as MovePlan
+// does for one plan, and when deleteSource is set deletes the (now empty)
+// source trip, all in one transaction (issue #175). It returns the number of
+// plans moved. ErrNotFound means either trip does not exist.
+func (s *Store) MergeTripPlans(ctx context.Context, srcTripID, destTripID int64, deleteSource bool) (int, error) {
+	if srcTripID == destTripID {
+		return 0, errors.New("cannot merge a trip into itself")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	// Lock both trip rows in one id-ordered query, so a concurrent edit or
+	// delete of either waits for the merge, and two opposite merges (A into B
+	// and B into A) can't deadlock by taking the locks in opposite order.
+	rows, err := tx.Query(ctx,
+		`SELECT id FROM trips WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, srcTripID, destTripID)
+	if err != nil {
+		return 0, err
+	}
+	locked, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	if len(locked) != 2 {
+		return 0, ErrNotFound
+	}
+	moved, err := movePlansTx(ctx, tx, `trip_id = $1`, srcTripID, destTripID)
+	if err != nil {
+		return 0, err
+	}
+	if deleteSource {
+		if _, err := tx.Exec(ctx, `DELETE FROM trips WHERE id = $1`, srcTripID); err != nil {
+			return 0, err
+		}
+	}
+	return int(moved), tx.Commit(ctx)
+}
+
+// movePlansTx sets trip_id to destTripID on the plans matching where (a
+// predicate on plans whose only parameter, $1, is arg) and repoints their
+// flight alerts and notifications at the destination trip. It returns the
+// number of plans moved.
+func movePlansTx(ctx context.Context, tx pgx.Tx, where string, arg, destTripID int64) (int64, error) {
+	rows, err := tx.Query(ctx,
+		`UPDATE plans SET trip_id = $2, updated_at = NOW() WHERE `+where+` RETURNING id`,
+		arg, destTripID)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE flight_alerts SET trip_id = $2 WHERE plan_id = ANY($1)`, ids, destTripID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE notifications SET trip_id = $2 WHERE plan_id = ANY($1)`, ids, destTripID); err != nil {
+		return 0, err
+	}
+	return int64(len(ids)), nil
 }
 
 // LinkableType reports whether a plan type may hold a multi-leg booking that can

@@ -41,6 +41,20 @@ vi.mock('./TagInput', () => ({
   ),
 }));
 
+// MergeTripDialog has its own tests; stub it with buttons for its callbacks.
+vi.mock('./MergeTripDialog', () => ({
+  default: ({ onClose, onMerged }: { onClose: () => void; onMerged: (id: number) => void }) => (
+    <div data-testid="merge-dialog">
+      <button type="button" onClick={onClose}>
+        close-merge
+      </button>
+      <button type="button" onClick={() => onMerged(9)}>
+        do-merge
+      </button>
+    </div>
+  ),
+}));
+
 import TripEditDialog from './TripEditDialog';
 
 function trip(over: Partial<Trip> = {}): Trip {
@@ -69,12 +83,28 @@ afterEach(() => {
 
 describe('TripEditDialog', () => {
   it('renders nothing when closed', () => {
-    render(<TripEditDialog open={false} trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open={false}
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     expect(screen.queryByText('Edit trip')).not.toBeInTheDocument();
   });
 
   it('prefills fields from the trip', () => {
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     expect(screen.getByRole('textbox', { name: /name/i })).toHaveValue('Lisbon');
     expect(screen.getByRole('textbox', { name: /destination/i })).toHaveValue('Portugal');
     expect(screen.getByLabelText('Starts')).toHaveValue('2026-10-10');
@@ -89,6 +119,7 @@ describe('TripEditDialog', () => {
         trip={trip({ description: 'Old notes' })}
         onClose={() => {}}
         onDeleted={() => {}}
+        onMerged={() => {}}
       />,
     );
     const desc = screen.getByRole('textbox', { name: /description/i });
@@ -114,6 +145,7 @@ describe('TripEditDialog', () => {
         trip={trip({ starts_on: undefined, ends_on: undefined })}
         onClose={() => {}}
         onDeleted={() => {}}
+        onMerged={() => {}}
       />,
     );
     expect(screen.getByLabelText('Starts')).toHaveValue('');
@@ -123,7 +155,15 @@ describe('TripEditDialog', () => {
   it('saves name/destination/dates (no tag change → no setTripTags)', async () => {
     h.updateTrip.mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<TripEditDialog open trip={trip()} onClose={onClose} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={onClose}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     const name = screen.getByRole('textbox', { name: /name/i });
     await userEvent.clear(name);
     await userEvent.type(name, '  Porto  ');
@@ -143,7 +183,15 @@ describe('TripEditDialog', () => {
 
   it('edits destination and start date then saves them', async () => {
     h.updateTrip.mockResolvedValue(undefined);
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     const dest = screen.getByRole('textbox', { name: /destination/i });
     await userEvent.clear(dest);
     await userEvent.type(dest, 'Spain');
@@ -170,6 +218,7 @@ describe('TripEditDialog', () => {
         trip={trip({ starts_on: undefined, ends_on: undefined })}
         onClose={() => {}}
         onDeleted={() => {}}
+        onMerged={() => {}}
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
@@ -188,7 +237,13 @@ describe('TripEditDialog', () => {
     h.updateTrip.mockResolvedValue(undefined);
     h.setTripTags.mockResolvedValue(undefined);
     render(
-      <TripEditDialog open trip={trip({ tags: ['a'] })} onClose={() => {}} onDeleted={() => {}} />,
+      <TripEditDialog
+        open
+        trip={trip({ tags: ['a'] })}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'add-tag' }));
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
@@ -196,14 +251,30 @@ describe('TripEditDialog', () => {
   });
 
   it('does not save with a blank name', async () => {
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.clear(screen.getByRole('textbox', { name: /name/i }));
     const save = screen.getByRole('button', { name: /^save$/i });
     expect(save).toBeDisabled();
   });
 
   it('shows a date-order error and disables save when end precedes start', async () => {
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     const ends = screen.getByLabelText('Ends');
     await userEvent.clear(ends);
     await userEvent.type(ends, '2026-10-01');
@@ -213,14 +284,30 @@ describe('TripEditDialog', () => {
 
   it('surfaces save errors via setError', async () => {
     h.updateTrip.mockRejectedValue(new Error('save boom'));
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(h.setError).toHaveBeenCalledWith('save boom'));
   });
 
   it('coerces non-Error save rejections to a string', async () => {
     h.updateTrip.mockRejectedValue('nope');
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(h.setError).toHaveBeenCalledWith('nope'));
   });
@@ -239,7 +326,15 @@ describe('TripEditDialog', () => {
 
   it('aborts delete when the confirm is dismissed', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: /delete/i }));
     expect(h.deleteTrip).not.toHaveBeenCalled();
   });
@@ -247,7 +342,15 @@ describe('TripEditDialog', () => {
   it('surfaces delete errors via setError', async () => {
     h.deleteTrip.mockRejectedValue(new Error('del boom'));
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    render(<TripEditDialog open trip={trip()} onClose={() => {}} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={() => {}}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: /delete/i }));
     await waitFor(() => expect(h.setError).toHaveBeenCalledWith('del boom'));
   });
@@ -259,6 +362,7 @@ describe('TripEditDialog', () => {
         trip={trip({ my_role: 'editor' })}
         onClose={() => {}}
         onDeleted={() => {}}
+        onMerged={() => {}}
       />,
     );
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
@@ -266,8 +370,37 @@ describe('TripEditDialog', () => {
 
   it('cancel closes the dialog', async () => {
     const onClose = vi.fn();
-    render(<TripEditDialog open trip={trip()} onClose={onClose} onDeleted={() => {}} />);
+    render(
+      <TripEditDialog
+        open
+        trip={trip()}
+        onClose={onClose}
+        onDeleted={() => {}}
+        onMerged={() => {}}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: /cancel/i }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('opens Merge, and on a merge closes and reports the destination', async () => {
+    const onClose = vi.fn();
+    const onMerged = vi.fn();
+    render(
+      <TripEditDialog
+        open
+        trip={trip({ my_role: 'editor' })}
+        onClose={onClose}
+        onDeleted={() => {}}
+        onMerged={onMerged}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /^merge/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'close-merge' }));
+    expect(screen.queryByTestId('merge-dialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^merge/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'do-merge' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onMerged).toHaveBeenCalledWith(9);
   });
 });

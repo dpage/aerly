@@ -460,6 +460,8 @@ export default function TripDetail() {
           trip={loaded}
           onClose={() => setEditOpen(false)}
           onDeleted={() => navigate(backTo)}
+          // Open the trip the plans went to, keeping Back pointed at the list.
+          onMerged={(toTripId) => navigate(`/trips/${toTripId}`, { state: { from: backTo } })}
         />
       )}
       {loaded && (
