@@ -249,11 +249,11 @@ describe('App', () => {
     }
   });
 
-  it('renders the travel history page at /history', () => {
+  it('renders the travel history page at /history', async () => {
     window.history.pushState({}, '', '/history');
     state.auth = 'authenticated';
     render(<App />);
-    expect(screen.getByText('TRAVEL_HISTORY')).toBeInTheDocument();
+    expect(await screen.findByText('TRAVEL_HISTORY')).toBeInTheDocument();
   });
 
   it('renders PrivacyPolicy at /privacy without waiting for auth', () => {
