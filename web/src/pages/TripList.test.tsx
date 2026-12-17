@@ -18,6 +18,7 @@ const setError = vi.fn();
 const state = {
   trips: [] as Trip[],
   tripsLoading: false,
+  tripRevisions: {} as Record<number, number>,
   users: [] as User[],
   me: null as User | null,
   friendsShowAllFriends: false,
