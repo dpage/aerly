@@ -2,6 +2,7 @@ package geocode
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -337,4 +338,91 @@ func TestReversePlaceErrors(t *testing.T) {
 			t.Errorf("got place=%q code=%q ok=%v err=%v, want a transport error, not a miss", place, code, ok, err)
 		}
 	})
+}
+
+// countingGeoapify answers every reverse request with body and counts them, so
+// a test can tell a cache hit from a fresh request.
+func countingGeoapify(t *testing.T, body string, status int) (*Geoapify, *int) {
+	t.Helper()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	g := NewGeoapify("test-key")
+	g.BaseURL = srv.URL
+	return g, &calls
+}
+
+func TestReverseCityHitIsCached(t *testing.T) {
+	g, calls := countingGeoapify(t, reverseFixture, http.StatusOK)
+	for i := 0; i < 2; i++ {
+		city, iso, ok, err := g.ReverseCity(context.Background(), 51.5, -0.14)
+		if err != nil || !ok || city != "London" || iso != "gb" {
+			t.Fatalf("lookup %d: got %q %q ok=%v err=%v", i, city, iso, ok, err)
+		}
+	}
+	// A coordinate that rounds to the same 5 dp key is the same place.
+	if _, _, ok, err := g.ReverseCity(context.Background(), 51.500001, -0.140001); err != nil || !ok {
+		t.Fatalf("rounded lookup: ok=%v err=%v", ok, err)
+	}
+	if *calls != 1 {
+		t.Fatalf("made %d requests, want 1", *calls)
+	}
+}
+
+func TestReverseCityCountryWithoutCity(t *testing.T) {
+	g, _ := countingGeoapify(t, `{"results":[{"country_code":"IS","country":"Iceland"}]}`, http.StatusOK)
+	city, iso, ok, err := g.ReverseCity(context.Background(), 64.9, -18.6)
+	if err != nil || !ok || city != "" || iso != "is" {
+		t.Fatalf("got %q %q ok=%v err=%v, want a country-only hit", city, iso, ok, err)
+	}
+}
+
+func TestReverseCityMissIsCached(t *testing.T) {
+	for name, body := range map[string]string{
+		"no results":    `{"results":[]}`,
+		"city, no code": `{"results":[{"city":"Nowhere"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, calls := countingGeoapify(t, body, http.StatusOK)
+			for i := 0; i < 2; i++ {
+				city, iso, ok, err := g.ReverseCity(context.Background(), 0, 0)
+				if err != nil || ok || city != "" || iso != "" {
+					t.Fatalf("lookup %d: got %q %q ok=%v err=%v, want a miss", i, city, iso, ok, err)
+				}
+			}
+			if *calls != 1 {
+				t.Fatalf("made %d requests, want 1", *calls)
+			}
+		})
+	}
+}
+
+func TestReverseCityErrorIsNotCached(t *testing.T) {
+	g, calls := countingGeoapify(t, `{}`, http.StatusTooManyRequests)
+	for i := 0; i < 2; i++ {
+		if city, iso, ok, err := g.ReverseCity(context.Background(), 51.5, -0.14); err == nil || ok {
+			t.Fatalf("lookup %d: got %q %q ok=%v err=%v, want an error", i, city, iso, ok, err)
+		}
+	}
+	// An error is "we could not find out", so each attempt asks again.
+	if *calls != 2 {
+		t.Fatalf("made %d requests, want 2", *calls)
+	}
+}
+
+func TestReverseCityCacheIsBounded(t *testing.T) {
+	g, _ := countingGeoapify(t, reverseFixture, http.StatusOK)
+	for i := 0; i < maxCacheEntries; i++ {
+		g.cityCache[fmt.Sprintf("k%d", i)] = cityAnswer{}
+	}
+	if _, _, ok, err := g.ReverseCity(context.Background(), 51.5, -0.14); err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if len(g.cityCache) != 1 {
+		t.Fatalf("cache holds %d entries after the cap, want 1", len(g.cityCache))
+	}
 }

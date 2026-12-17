@@ -81,6 +81,14 @@ type Geoapify struct {
 
 	countryMu    sync.RWMutex
 	countryCache map[string]string
+
+	cityMu    sync.RWMutex
+	cityCache map[string]cityAnswer
+}
+
+// cityAnswer is one cached ReverseCity result. A zero value is a cached miss.
+type cityAnswer struct {
+	city, country string
 }
 
 // NewGeoapify builds a Geoapify geocoder. A blank key yields a client that will
@@ -94,6 +102,7 @@ func NewGeoapify(apiKey string) *Geoapify {
 		limiter:      rate.NewLimiter(rate.Every(time.Second/geoapifyRPS), 1),
 		candCache:    map[string][]Candidate{},
 		countryCache: map[string]string{},
+		cityCache:    map[string]cityAnswer{},
 	}
 }
 
@@ -322,6 +331,53 @@ func (g *Geoapify) ReversePlace(ctx context.Context, lat, lon float64) (string, 
 	code := strings.ToLower(strings.TrimSpace(r.CountryCode))
 	place := joinPlace(strings.TrimSpace(r.City), strings.TrimSpace(r.Country))
 	return place, code, place != "", nil
+}
+
+// CityReverser is satisfied by *Geoapify. It is kept out of the Geocoder
+// interface so the many test stubs of that interface need not grow a method
+// they never use; callers type-assert for it instead.
+type CityReverser interface {
+	ReverseCity(ctx context.Context, lat, lon float64) (city, iso2 string, ok bool, err error)
+}
+
+var _ CityReverser = (*Geoapify)(nil)
+
+// ReverseCity resolves a coordinate to its city name (as Geoapify gives it)
+// and lowercase ISO country code, kept apart so travel history can count each.
+// ok is true when a country came back; the city may still be blank, for a
+// rural spot or at sea within territorial waters. Cached per coordinate
+// rounded to about a metre, misses included, because the background sweep
+// asks about the same airports and hotels many times over.
+func (g *Geoapify) ReverseCity(ctx context.Context, lat, lon float64) (string, string, bool, error) {
+	key := fmt.Sprintf("%.5f,%.5f", lat, lon)
+	g.cityMu.RLock()
+	a, hit := g.cityCache[key]
+	g.cityMu.RUnlock()
+	if hit {
+		return a.city, a.country, a.country != "", nil
+	}
+	r, ok, err := g.reverse(ctx, lat, lon)
+	if err != nil {
+		return "", "", false, err
+	}
+	if ok {
+		a = cityAnswer{
+			city:    strings.TrimSpace(r.City),
+			country: strings.ToLower(strings.TrimSpace(r.CountryCode)),
+		}
+	}
+	// Without a country the city on its own is not something we can count,
+	// so treat the whole answer as a miss.
+	if a.country == "" {
+		a = cityAnswer{}
+	}
+	g.cityMu.Lock()
+	if len(g.cityCache) >= maxCacheEntries {
+		g.cityCache = map[string]cityAnswer{}
+	}
+	g.cityCache[key] = a
+	g.cityMu.Unlock()
+	return a.city, a.country, a.country != "", nil
 }
 
 // joinPlace renders "City, Country", or whichever single part is known.
