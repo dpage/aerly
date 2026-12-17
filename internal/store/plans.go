@@ -74,6 +74,18 @@ type PlanPart struct {
 	// flight-data provider: its StartsAt/EndsAt are then real UTC instants,
 	// never floating local times awaiting a zone.
 	FlightResolved bool
+	// TripID is the owning plan's trip, for payloads that mix trips (travel
+	// history) and need to group parts by trip without another lookup.
+	TripID int64
+	// City and lowercase ISO 3166-1 alpha-2 country of each end, reverse
+	// geocoded in the background from the coordinates. Blank when unknown.
+	// PlacesResolved says the lookup has been done for the current
+	// coordinates (a database trigger clears it when a coordinate moves).
+	StartCity      string
+	StartCountry   string
+	EndCity        string
+	EndCountry     string
+	PlacesResolved bool
 	Status         string // planned|confirmed|cancelled
 	SupersedesID   *int64
 	DismissedAt    *time.Time
@@ -1135,7 +1147,9 @@ const planPartColumns = `part.id, part.plan_id, pl.type, part.seq, part.starts_a
 	part.supersedes_id, part.dismissed_at, part.created_at, part.updated_at,
 	part.start_address, part.end_address, part.start_coords_pinned, part.end_coords_pinned,
 	COALESCE((SELECT fd.resolved FROM flight_details fd WHERE fd.plan_part_id = part.id), false),
-	part.start_tz_source, part.end_tz_source`
+	part.start_tz_source, part.end_tz_source, pl.trip_id,
+	part.start_city, part.start_country, part.end_city, part.end_country,
+	part.places_resolved`
 
 func scanPart(row pgx.Row) (*PlanPart, error) {
 	var p PlanPart
@@ -1144,7 +1158,9 @@ func scanPart(row pgx.Row) (*PlanPart, error) {
 		&p.StartLon, &p.EndLabel, &p.EndLat, &p.EndLon, &p.Status,
 		&p.SupersedesID, &p.DismissedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.StartAddress, &p.EndAddress, &p.StartCoordsPinned, &p.EndCoordsPinned,
-		&p.FlightResolved, &p.StartTZSource, &p.EndTZSource)
+		&p.FlightResolved, &p.StartTZSource, &p.EndTZSource, &p.TripID,
+		&p.StartCity, &p.StartCountry, &p.EndCity, &p.EndCountry,
+		&p.PlacesResolved)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
