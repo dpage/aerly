@@ -9,9 +9,10 @@ interface Props {
   trip: Trip;
 }
 
-/** Trip-level "Email me reminders" opt-in (#11). On = a row in
- * trip_reminder_optin; the number field sets the lead time in hours. Plans can
- * override this individually (see PlanReminderOverride). */
+/** Trip-level reminders opt-in (#11), shown in TripRemindersDialog. On = a row
+ * in trip_reminder_optin; the number field sets the lead time in hours. Plans
+ * can override this individually (see PlanReminderOverride). Reminders go out
+ * in-app, by email and as push, so the label must not say "email" (#181). */
 export default function TripReminderToggle({ trip }: Props) {
   const setTripReminder = useStore((s) => s.setTripReminder);
   const clearTripReminder = useStore((s) => s.clearTripReminder);
@@ -56,10 +57,10 @@ export default function TripReminderToggle({ trip }: Props) {
             checked={on}
             disabled={busy}
             onChange={(e) => void apply(e.target.checked, leadNum())}
-            inputProps={{ 'aria-label': 'Email me reminders for this trip' }}
+            inputProps={{ 'aria-label': 'Trip reminders' }}
           />
         }
-        label="Email me reminders"
+        label="Trip reminders"
       />
       {on && (
         <TextField

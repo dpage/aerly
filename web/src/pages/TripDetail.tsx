@@ -30,6 +30,8 @@ import FileDownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import NotificationsActiveIcon from '@mui/icons-material/NotificationsActiveOutlined';
+import NotificationsNoneIcon from '@mui/icons-material/NotificationsNoneOutlined';
 
 import { api } from '../api/client';
 import { showExternalPlansEnabled } from '../lib/showExternalPlans';
@@ -41,7 +43,7 @@ import AddToTripDialog from '../components/AddToTripDialog';
 import TripMembersDialog from '../components/TripMembersDialog';
 import TripEditDialog from '../components/TripEditDialog';
 import CalendarSubscribeDialog from '../components/CalendarSubscribeDialog';
-import TripReminderToggle from '../components/TripReminderToggle';
+import TripRemindersDialog from '../components/TripRemindersDialog';
 import Markdown from '../components/Markdown';
 
 /** Trip detail layout (spec §11). Holds the Timeline / Map sub-tabs and loads
@@ -76,8 +78,9 @@ export default function TripDetail() {
   const [shareOpen, setShareOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const [newPlanOpen, setNewPlanOpen] = useState(false);
-  // Below md the six toolbar buttons crowd the trip name off-screen — on phones
+  // Below md the seven toolbar buttons crowd the trip name off-screen — on phones
   // and on tablets, where they still don't fit beside the meta line — so the
   // secondary actions collapse into an overflow (⋮) menu; New plan stays primary.
   const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
@@ -89,7 +92,7 @@ export default function TripDetail() {
   // Page gutter for every block stacked above the tab body. The narrow layout
   // buys back horizontal room for the title, and each block has to quote the
   // same value or the page grows a ragged left edge — the dates warning and the
-  // reminder toggle sitting a gutter to the right of the tags above them.
+  // description toggle sitting a gutter to the right of the tags above them.
   const pagePx = isNarrow ? 1.5 : 3;
   const closeActions = () => setActionsAnchor(null);
 
@@ -140,6 +143,11 @@ export default function TripDetail() {
     : '';
   // Only owners/editors get the tag editor; viewers see nothing to change.
   const canEdit = loaded != null && loaded.my_role !== 'viewer';
+  // The Reminders action's icon shows whether this member has opted in, since
+  // the switch itself now lives in a dialog rather than on the page (#181).
+  // The icon is decorative, so the accessible name carries the state too.
+  const RemindersIcon = loaded?.reminder_opted_in ? NotificationsActiveIcon : NotificationsNoneIcon;
+  const remindersLabel = loaded?.reminder_opted_in ? 'Reminders: on' : 'Reminders: off';
   const datesMismatch = loaded != null && plansOutsideTripDates(loaded, loaded.plans);
   const zoneCount = loaded != null ? countPlansNeedingZone(loaded.plans) : 0;
 
@@ -218,6 +226,18 @@ export default function TripDetail() {
                         <PeopleIcon fontSize="small" />
                       </ListItemIcon>
                       Share
+                    </MenuItem>
+                    <MenuItem
+                      aria-label={remindersLabel}
+                      onClick={() => {
+                        closeActions();
+                        setRemindersOpen(true);
+                      }}
+                    >
+                      <ListItemIcon>
+                        <RemindersIcon fontSize="small" />
+                      </ListItemIcon>
+                      Reminders
                     </MenuItem>
                     <MenuItem
                       onClick={() => {
@@ -324,6 +344,17 @@ export default function TripDetail() {
             {loaded && online && (
               <Button
                 size="small"
+                startIcon={<RemindersIcon />}
+                aria-label={remindersLabel}
+                onClick={() => setRemindersOpen(true)}
+                sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+              >
+                Reminders
+              </Button>
+            )}
+            {loaded && online && (
+              <Button
+                size="small"
                 startIcon={<CalendarMonthIcon />}
                 onClick={() => setSubscribeOpen(true)}
                 sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
@@ -383,11 +414,6 @@ export default function TripDetail() {
               />
             ))}
           </Stack>
-        </Box>
-      )}
-      {loaded && (
-        <Box sx={{ px: pagePx, pt: 1 }}>
-          <TripReminderToggle trip={loaded} />
         </Box>
       )}
       {loaded && loaded.description && loaded.description.trim() !== '' && (
@@ -473,6 +499,13 @@ export default function TripDetail() {
           passengerIds={loaded.passenger_ids}
           shareAllFriendsRole={loaded.share_all_friends_role}
           onClose={() => setShareOpen(false)}
+        />
+      )}
+      {loaded && (
+        <TripRemindersDialog
+          open={remindersOpen}
+          trip={loaded}
+          onClose={() => setRemindersOpen(false)}
         />
       )}
       <CalendarSubscribeDialog

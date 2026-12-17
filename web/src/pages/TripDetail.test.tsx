@@ -86,6 +86,7 @@ vi.mock('../components/CalendarSubscribeDialog', () => ({
   default: stubDialog('subscribe-dialog'),
 }));
 vi.mock('../components/AddToTripDialog', () => ({ default: stubDialog('add-plan-dialog') }));
+vi.mock('../components/TripRemindersDialog', () => ({ default: stubDialog('reminders-dialog') }));
 
 import TripDetail from './TripDetail';
 
@@ -277,6 +278,7 @@ describe('TripDetail', () => {
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /share/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /subscribe/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /reminders/i })).not.toBeInTheDocument();
   });
 
   it('shows destination and from/to dates on the meta line', () => {
@@ -320,6 +322,37 @@ describe('TripDetail', () => {
     const row = screen.getByRole('button', { name: /share/i }).parentElement as HTMLElement;
     expect(screen.queryByText('Portugal')).not.toBeInTheDocument();
     expect(getComputedStyle(row).justifyContent).toBe('flex-end');
+  });
+
+  it('keeps the reminder switch off the page and opens it from the Reminders action', async () => {
+    h.state.currentTrip = trip();
+    renderDetail();
+    expect(screen.queryByRole('checkbox', { name: /reminders/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reminders-dialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^reminders: /i }));
+    expect(screen.getByTestId('reminders-dialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /close-reminders-dialog/i }));
+    expect(screen.queryByTestId('reminders-dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the Reminders icon as active when this member has opted in', () => {
+    h.state.currentTrip = trip({ reminder_opted_in: true });
+    renderDetail();
+    const btn = screen.getByRole('button', { name: 'Reminders: on' });
+    expect(btn.querySelector('[data-testid="NotificationsActiveOutlinedIcon"]')).not.toBeNull();
+  });
+
+  it('shows the Reminders icon as inactive when this member has not opted in', () => {
+    h.state.currentTrip = trip({ reminder_opted_in: false });
+    renderDetail();
+    const btn = screen.getByRole('button', { name: 'Reminders: off' });
+    expect(btn.querySelector('[data-testid="NotificationsNoneOutlinedIcon"]')).not.toBeNull();
+  });
+
+  it('offers Reminders to viewers, since the opt-in is their own', () => {
+    h.state.currentTrip = trip({ my_role: 'viewer' });
+    renderDetail();
+    expect(screen.getByRole('button', { name: /^reminders: /i })).toBeInTheDocument();
   });
 
   it('hides Edit for viewers', () => {
@@ -613,6 +646,14 @@ describe('TripDetail (narrow / mobile)', () => {
     await userEvent.click(screen.getByRole('button', { name: /more actions/i }));
     await userEvent.click(screen.getByRole('menuitem', { name: /share/i }));
     expect(screen.getByTestId('members-dialog')).toBeInTheDocument();
+  });
+
+  it('opens the reminders dialog from the overflow menu', async () => {
+    h.state.currentTrip = trip();
+    renderDetail();
+    await userEvent.click(screen.getByRole('button', { name: /more actions/i }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reminders: off' }));
+    expect(screen.getByTestId('reminders-dialog')).toBeInTheDocument();
   });
 
   it('opens the subscribe dialog from the overflow menu', async () => {
