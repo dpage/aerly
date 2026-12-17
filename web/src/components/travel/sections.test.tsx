@@ -320,6 +320,7 @@ describe('DaysPerCountrySection', () => {
   const days: DaysPerCountry = {
     countries: [{ code: 'fr', name: 'France', days: 3 }],
     unknownDays: 2,
+    inferredDays: 0,
     rows: [],
   };
 
@@ -333,6 +334,7 @@ describe('DaysPerCountrySection', () => {
           peak: { date: '2026-06-01', count: 95 },
           over: true,
           unknownDays: 3,
+          inferredDays: 0,
         }}
       />,
     );
@@ -358,6 +360,7 @@ describe('DaysPerCountrySection', () => {
           peak: { date: '2026-12-31', count: 10 },
           over: false,
           unknownDays: 1,
+          inferredDays: 0,
         }}
       />,
     );
@@ -373,22 +376,65 @@ describe('DaysPerCountrySection', () => {
           peak: { date: '2026-12-31', count: 10 },
           over: false,
           unknownDays: 0,
+          inferredDays: 0,
         }}
       />,
     );
     expect(screen.queryByTestId('schengen-unknown')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('schengen-inferred')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('days-inferred')).not.toBeInTheDocument();
+  });
+
+  it('says how many days were inferred, in the table and the Schengen count', () => {
+    const { rerender } = render(
+      <DaysPerCountrySection
+        days={{ ...days, inferredDays: 4 }}
+        range={range}
+        schengen={{
+          asAt: { date: '2026-12-31', count: 10 },
+          peak: { date: '2026-12-31', count: 10 },
+          over: false,
+          unknownDays: 0,
+          inferredDays: 3,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('days-inferred')).toHaveTextContent(
+      '4 days are inferred rather than recorded; the CSV marks which.',
+    );
+    expect(screen.getByTestId('schengen-inferred')).toHaveTextContent(
+      '3 days of the 10 are inferred rather than recorded.',
+    );
+    rerender(
+      <DaysPerCountrySection
+        days={{ ...days, inferredDays: 1 }}
+        range={range}
+        schengen={{
+          asAt: { date: '2026-12-31', count: 10 },
+          peak: { date: '2026-12-31', count: 10 },
+          over: false,
+          unknownDays: 0,
+          inferredDays: 1,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('days-inferred')).toHaveTextContent('1 day is inferred');
+    expect(screen.getByTestId('schengen-inferred')).toHaveTextContent(
+      '1 day of the 10 is inferred',
+    );
   });
 
   it('leaves out the Schengen check with no Schengen days, and says when there are no days', () => {
     render(
       <DaysPerCountrySection
-        days={{ countries: [], unknownDays: 0, rows: [] }}
+        days={{ countries: [], unknownDays: 0, inferredDays: 0, rows: [] }}
         range={range}
         schengen={{
           asAt: { date: '2026-12-31', count: 0 },
           peak: { date: '2026-01-01', count: 0 },
           over: false,
           unknownDays: 0,
+          inferredDays: 0,
         }}
       />,
     );

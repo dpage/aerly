@@ -79,6 +79,8 @@ export interface Visit {
 export interface PreparedTrip {
   id: number;
   name: string;
+  /** The trip's lowercase ISO 3166-1 alpha-2 country; absent while it is
+   * underived or unknown. */
   countryCode?: string;
   /** Included parts, in start order. */
   parts: TravelPart[];
@@ -102,6 +104,13 @@ function placeOf(city?: string, country?: string, lat?: number, lon?: number): P
   if (!cc) return null;
   const name = city ?? '';
   return { key: `${cc}|${name.toLowerCase()}`, city: name, country: cc, lat, lon };
+}
+
+// A trip's country code, lowercased; undefined while underived and for "zz",
+// which the server stores when it could not work one out.
+function tripCountry(code?: string): string | undefined {
+  const cc = (code ?? '').toLowerCase();
+  return /^[a-z]{2}$/.test(cc) && cc !== 'zz' ? cc : undefined;
 }
 
 function isCancelled(p: PlanPart): boolean {
@@ -251,7 +260,7 @@ export function prepare(resp: TravelHistoryResponse): Prepared {
     trips.push({
       id,
       name: meta?.name || 'Untitled trip',
-      countryCode: meta?.country_code,
+      countryCode: tripCountry(meta?.country_code),
       parts: list,
       spanStart: list[0].startDate,
       spanEnd: list.reduce((m, tp) => (tp.endDate > m ? tp.endDate : m), list[0].endDate),
