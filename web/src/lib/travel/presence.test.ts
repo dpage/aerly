@@ -222,6 +222,102 @@ describe('inferred days', () => {
     expect(presenceByDate(trips).has('2025-05-03')).toBe(false);
   });
 
+  // An outer trip from London to Paris and back, with a trip from Paris to
+  // somewhere else and back recorded inside its gap.
+  function nested(away: typeof ROME) {
+    return prepare(
+      travelResponse([
+        travelPart({
+          trip: 1,
+          start: '2025-05-01T08:00',
+          end: '2025-05-01T10:30',
+          from: LONDON,
+          to: PARIS,
+        }),
+        travelPart({
+          trip: 2,
+          start: '2025-05-04T09:00',
+          end: '2025-05-04T11:00',
+          from: PARIS,
+          to: away,
+        }),
+        travelPart({
+          trip: 2,
+          start: '2025-05-07T12:00',
+          end: '2025-05-07T14:00',
+          from: away,
+          to: PARIS,
+        }),
+        travelPart({
+          trip: 1,
+          start: '2025-05-10T18:00',
+          end: '2025-05-10T18:30',
+          from: PARIS,
+          to: LONDON,
+        }),
+      ]),
+    ).trips;
+  }
+
+  it('does not count a trip inside another trip’s gap twice', () => {
+    const trips = nested(ROME);
+    const p = presenceByDate(trips);
+    expect(at(p, '2025-05-03')).toEqual(['between journeys', 'fr']);
+    expect(at(p, '2025-05-05')).toEqual(['between journeys', 'it']);
+    expect(at(p, '2025-05-06')).toEqual(['between journeys', 'it']);
+    expect(at(p, '2025-05-08')).toEqual(['between journeys', 'fr']);
+    const days = daysPerCountry(trips, ALL);
+    expect(days.countries).toEqual([
+      { code: 'fr', name: 'France', days: 8 },
+      { code: 'it', name: 'Italy', days: 4 },
+      { code: 'gb', name: 'United Kingdom', days: 2 },
+    ]);
+    expect(days.inferredDays).toBe(6);
+  });
+
+  it('leaves a trip outside the Schengen area inside another’s gap out of the Schengen count', () => {
+    const trips = nested(DUBAI);
+    const p = presenceByDate(trips);
+    expect(at(p, '2025-05-05')).toEqual(['between journeys', 'ae']);
+    expect(at(p, '2025-05-06')).toEqual(['between journeys', 'ae']);
+    const days = daysPerCountry(trips, ALL);
+    expect(days.countries.find((c) => c.code === 'fr')?.days).toBe(8);
+    // 1 to 4 May and 7 to 10 May in France; never 5 or 6 May.
+    expect(schengenCheck(trips, ALL)?.asAt).toEqual({ date: '2025-05-10', count: 8 });
+  });
+
+  it('infers a stretch cut by another trip only when its ends match across trips', () => {
+    const trips = prepare(
+      travelResponse([
+        travelPart({
+          trip: 1,
+          start: '2025-05-01T08:00',
+          end: '2025-05-01T10:30',
+          from: LONDON,
+          to: PARIS,
+        }),
+        // Trip 2 leaves from Rome, so 2 and 3 May are not inferred.
+        travelPart({
+          trip: 2,
+          start: '2025-05-04T09:00',
+          end: '2025-05-04T11:00',
+          from: ROME,
+          to: PARIS,
+        }),
+        travelPart({
+          trip: 1,
+          start: '2025-05-07T18:00',
+          end: '2025-05-07T18:30',
+          from: PARIS,
+          to: LONDON,
+        }),
+      ]),
+    ).trips;
+    const p = presenceByDate(trips);
+    expect(at(p, '2025-05-02')).toEqual([]);
+    expect(at(p, '2025-05-05')).toEqual(['between journeys', 'fr']);
+  });
+
   it('lets a plan with a place take precedence on a day between journeys', () => {
     const trips = prepare(
       travelResponse([

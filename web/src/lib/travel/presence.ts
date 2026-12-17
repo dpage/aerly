@@ -17,7 +17,10 @@ import { isTransport, tripDays, type PreparedTrip, type TravelPart } from './pre
  * - Between journeys: a journey arrives in a country and the trip's next
  *   journey leaves from that same country, so the dates in between count
  *   there. When the next journey leaves from another country, or either end is
- *   unknown, the dates in between are left alone.
+ *   unknown, the dates in between are left alone. Another trip recorded inside
+ *   that gap splits it: its own days come from it, and each remaining stretch
+ *   counts only when the journeys either side of it, whichever trip they
+ *   belong to, arrive in and leave from the same country.
  * - Trip country: a part with neither a start nor an end country covers its
  *   dates (as above) in the trip's country, when the trip has one.
  *
@@ -43,6 +46,33 @@ function partDates(tp: TravelPart): { start: string; middle: string[]; end: stri
   return { start: tp.startDate, middle, end: tp.endDate };
 }
 
+// The stretches of the gap between a trip's journey and its next one that the
+// trip itself can infer. Another trip's journeys starting or ending inside the
+// gap cut it, and the stretches between two of that other trip's journeys are
+// left to that trip, so a trip recorded inside another's gap is not counted
+// twice. Each stretch is the journey that arrives and the one that leaves.
+function gapSegments(
+  arrival: TravelPart,
+  departure: TravelPart,
+  allJourneys: TravelPart[],
+): [TravelPart, TravelPart][] {
+  const inside = (ms: number) => ms > arrival.endMs && ms < departure.startMs;
+  const bounds = [
+    arrival,
+    ...allJourneys.filter(
+      (j) => j.tripId !== arrival.tripId && (inside(j.startMs) || inside(j.endMs)),
+    ),
+    departure,
+  ];
+  const out: [TravelPart, TravelPart][] = [];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const [x, y] = [bounds[i], bounds[i + 1]];
+    if (x.tripId === y.tripId && x.tripId !== arrival.tripId) continue;
+    out.push([x, y]);
+  }
+  return out;
+}
+
 /** Every date with plans, or inferred from them, and the countries it puts
  * you in. Each date takes its countries from one source only: a plan's place
  * first, then the dates between journeys, then the trip's country. */
@@ -59,6 +89,9 @@ export function presenceByDate(trips: PreparedTrip[]): Map<string, DayPresence> 
     set.add(country);
     layer.set(date, set);
   };
+  const allJourneys = trips
+    .flatMap((t) => t.parts.filter((tp) => isTransport(tp.type)))
+    .sort((a, b) => a.startMs - b.startMs || a.part.id - b.part.id);
   for (const t of trips) {
     for (const tp of t.parts) {
       const { start, middle, end } = partDates(tp);
@@ -72,13 +105,13 @@ export function presenceByDate(trips: PreparedTrip[]): Map<string, DayPresence> 
     }
     const journeys = t.parts.filter((tp) => isTransport(tp.type));
     for (let i = 0; i + 1 < journeys.length; i++) {
-      const arrived = journeys[i].to?.country;
-      if (!arrived || journeys[i + 1].from?.country !== arrived) continue;
-      const between = dateRange(
-        addDays(journeys[i].endDate, 1),
-        addDays(journeys[i + 1].startDate, -1),
-      );
-      for (const d of between) put('between journeys', d, arrived);
+      for (const [x, y] of gapSegments(journeys[i], journeys[i + 1], allJourneys)) {
+        const arrived = x.to?.country;
+        if (!arrived || y.from?.country !== arrived) continue;
+        for (const d of dateRange(addDays(x.endDate, 1), addDays(y.startDate, -1))) {
+          put('between journeys', d, arrived);
+        }
+      }
     }
   }
   const out = new Map<string, DayPresence>();
