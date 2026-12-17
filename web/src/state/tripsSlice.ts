@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type {
   AddTripMemberInput,
   CreateTripInput,
+  MergeTripResult,
   NotifySharesInput,
   Plan,
   ShareByEmailTripInput,
@@ -38,6 +39,9 @@ export interface TripsSlice {
   createTrip: (input: CreateTripInput) => Promise<Trip | undefined>;
   updateTrip: (id: number, patch: UpdateTripInput) => Promise<void>;
   deleteTrip: (id: number) => Promise<void>;
+  /** Move every plan in trip `id` into `toTripId`, deleting the emptied
+   * source when `deleteSource` is set (issue #175). */
+  mergeTrip: (id: number, toTripId: number, deleteSource: boolean) => Promise<MergeTripResult>;
   addTripMember: (tripId: number, input: AddTripMemberInput) => Promise<void>;
   removeTripMember: (tripId: number, userId: number) => Promise<void>;
   addTripPassenger: (tripId: number, userId: number) => Promise<void>;
@@ -133,6 +137,17 @@ export const createTripsSlice: StateCreator<StoreState, [], [], TripsSlice> = (s
         trips: s.trips.filter((t) => t.id !== id),
         currentTrip: s.currentTrip?.id === id ? null : s.currentTrip,
       }));
+    },
+
+    async mergeTrip(id, toTripId, deleteSource) {
+      const result = await api.mergeTrip(id, { trip_id: toTripId, delete_source: deleteSource });
+      if (result.source_deleted) {
+        set((s) => ({
+          trips: s.trips.filter((t) => t.id !== id),
+          currentTrip: s.currentTrip?.id === id ? null : s.currentTrip,
+        }));
+      }
+      return result;
     },
 
     async addTripMember(tripId, input) {

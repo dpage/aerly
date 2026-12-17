@@ -15,6 +15,7 @@ import { useStore } from '../state/store';
 import type { Trip } from '../api/types';
 import TagInput from './TagInput';
 import TripFeedsEditor from './TripFeedsEditor';
+import MergeTripDialog from './MergeTripDialog';
 
 interface Props {
   open: boolean;
@@ -22,11 +23,15 @@ interface Props {
   onClose: () => void;
   /** Called after the trip is deleted, so the caller can navigate away. */
   onDeleted: () => void;
+  /** Called after the trip's plans are merged into another trip, with that
+   * trip's id, so the caller can open it. */
+  onMerged: (toTripId: number) => void;
 }
 
-/** Edit a trip's name, destination, description, dates and tags — and delete it.
- * Owners and editors can edit; only the owner sees Delete. */
-export default function TripEditDialog({ open, trip, onClose, onDeleted }: Props) {
+/** Edit a trip's name, destination, description, dates and tags, merge its
+ * plans into another trip, or delete it. Owners and editors can edit and merge;
+ * only the owner sees Delete. */
+export default function TripEditDialog({ open, trip, onClose, onDeleted, onMerged }: Props) {
   const updateTrip = useStore((s) => s.updateTrip);
   const deleteTrip = useStore((s) => s.deleteTrip);
   const setTripTags = useStore((s) => s.setTripTags);
@@ -39,6 +44,7 @@ export default function TripEditDialog({ open, trip, onClose, onDeleted }: Props
   const [endsOn, setEndsOn] = useState(trip.ends_on ?? '');
   const [tags, setTags] = useState<string[]>(trip.tags);
   const [busy, setBusy] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   // Re-sync from the trip when the dialog (re)opens.
   useEffect(() => {
@@ -158,10 +164,13 @@ export default function TripEditDialog({ open, trip, onClose, onDeleted }: Props
       </DialogContent>
       <DialogActions>
         {canDelete && (
-          <Button color="error" onClick={() => void remove()} disabled={busy} sx={{ mr: 'auto' }}>
+          <Button color="error" onClick={() => void remove()} disabled={busy}>
             Delete
           </Button>
         )}
+        <Button onClick={() => setMergeOpen(true)} disabled={busy} sx={{ mr: 'auto' }}>
+          Merge…
+        </Button>
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -173,6 +182,17 @@ export default function TripEditDialog({ open, trip, onClose, onDeleted }: Props
           Save
         </Button>
       </DialogActions>
+      {mergeOpen && (
+        <MergeTripDialog
+          open={mergeOpen}
+          trip={trip}
+          onClose={() => setMergeOpen(false)}
+          onMerged={(toTripId) => {
+            onClose();
+            onMerged(toTripId);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

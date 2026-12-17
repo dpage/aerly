@@ -48,17 +48,19 @@ vi.mock('../lib/trip-format', () => ({
 }));
 
 // Stub child dialogs: reflect their open prop so we can assert toggles, and
-// expose close / delete affordances so the parent's onClose/onDeleted
-// callbacks can be exercised.
+// expose close / delete / merge affordances so the parent's onClose,
+// onDeleted and onMerged callbacks can be exercised.
 function stubDialog(testid: string) {
   return ({
     open,
     onClose,
     onDeleted,
+    onMerged,
   }: {
     open: boolean;
     onClose?: () => void;
     onDeleted?: () => void;
+    onMerged?: (toTripId: number) => void;
   }) =>
     open ? (
       <div data-testid={testid}>
@@ -68,6 +70,11 @@ function stubDialog(testid: string) {
         {onDeleted && (
           <button type="button" onClick={() => onDeleted()}>
             delete-{testid}
+          </button>
+        )}
+        {onMerged && (
+          <button type="button" onClick={() => onMerged(8)}>
+            merge-{testid}
           </button>
         )}
       </div>
@@ -380,6 +387,14 @@ describe('TripDetail', () => {
     await userEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await userEvent.click(screen.getByRole('button', { name: 'delete-edit-dialog' }));
     expect(screen.getByTestId('trips-list')).toBeInTheDocument();
+  });
+
+  it('opens the destination trip when the edit dialog reports a merge', async () => {
+    h.state.currentTrip = trip();
+    renderDetail();
+    await userEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'merge-edit-dialog' }));
+    await waitFor(() => expect(h.loadTrip).toHaveBeenCalledWith(8));
   });
 
   it('closes the members dialog via its onClose', async () => {

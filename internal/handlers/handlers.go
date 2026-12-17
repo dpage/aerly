@@ -193,6 +193,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/trips/{id}/export.pdf", req(http.HandlerFunc(a.exportTripPDF)))
 	mux.Handle("PATCH /api/trips/{id}", req(http.HandlerFunc(a.updateTrip)))
 	mux.Handle("DELETE /api/trips/{id}", req(http.HandlerFunc(a.deleteTrip)))
+	mux.Handle("POST /api/trips/{id}/merge", req(http.HandlerFunc(a.mergeTrip)))
 	mux.Handle("POST /api/trips/{id}/members", req(http.HandlerFunc(a.addTripMember)))
 	mux.Handle("DELETE /api/trips/{id}/members/{userId}", req(http.HandlerFunc(a.removeTripMember)))
 	mux.Handle("POST /api/trips/{id}/passengers", req(http.HandlerFunc(a.addTripPassenger)))

@@ -21,6 +21,8 @@ import type {
   InviteFriendInput,
   InviteUserInput,
   LinkPlansInput,
+  MergeTripInput,
+  MergeTripResult,
   MovePlanInput,
   NotificationItem,
   NotifySharesInput,
@@ -310,6 +312,8 @@ export const api = {
   updateTrip: (id: number, patch: UpdateTripInput) =>
     request<Trip>('PATCH', `/api/trips/${id}`, patch),
   deleteTrip: (id: number) => request<void>('DELETE', `/api/trips/${id}`),
+  mergeTrip: (id: number, input: MergeTripInput) =>
+    request<MergeTripResult>('POST', `/api/trips/${id}/merge`, input),
   addTripMember: (tripId: number, input: AddTripMemberInput) =>
     request<Trip>('POST', `/api/trips/${tripId}/members`, input),
   removeTripMember: (tripId: number, userId: number) =>
