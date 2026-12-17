@@ -50,6 +50,7 @@ export default function App() {
   const loadTrip = useStore((s) => s.loadTrip);
   const listTrips = useStore((s) => s.listTrips);
   const loadTracker = useStore((s) => s.loadTracker);
+  const noteTripChanged = useStore((s) => s.noteTripChanged);
   const applyNotificationsUpdate = useStore((s) => s.applyNotificationsUpdate);
   const applyIncomingAlert = useStore((s) => s.applyIncomingAlert);
   const users = useStore((s) => s.users);
@@ -92,13 +93,17 @@ export default function App() {
         // backend publishes them, scoped to who can see the trip/plan). Refresh
         // the trips list (so a brand-new auto-created trip appears), the open
         // trip, and the tracker, so the shared view stays live without a manual
-        // reload.
+        // reload. Both also note the change so the trip calendar refetches that
+        // trip's plans: a plan moved out of a trip only sends trip.updated for
+        // the trip it left.
         onTrip: (id) => {
+          noteTripChanged(id);
           void listTrips();
           const cur = useStore.getState().currentTrip;
           if (cur && cur.id === id) void loadTrip(id);
         },
         onPlan: (tripId) => {
+          noteTripChanged(tripId);
           void listTrips();
           const cur = useStore.getState().currentTrip;
           if (cur && cur.id === tripId) void loadTrip(tripId);
@@ -128,6 +133,7 @@ export default function App() {
     loadTrip,
     listTrips,
     loadTracker,
+    noteTripChanged,
     applyNotificationsUpdate,
     refreshFriendships,
     refreshUsers,
