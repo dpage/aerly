@@ -468,7 +468,7 @@ export const HELP_PAGES: HelpPage[] = [
         <SectionTitle>Reminders</SectionTitle>
         <FeatureItem
           title="Per trip"
-          description="Turn on Email me reminders on a trip and set a lead time in hours to be reminded before every plan you can see on it. Reminders arrive in-app, by email and as a push notification, like your other alerts."
+          description="Open Reminders from a trip's actions (the ⋮ menu on a phone), turn on Trip reminders and set a lead time in hours to be reminded before every plan you can see on it. Reminders arrive in-app, by email and as a push notification; the Email switch under Preferences → Alerts covers flight alerts, not these."
         />
         <FeatureItem
           title="Per plan"
