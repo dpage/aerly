@@ -210,7 +210,7 @@ func TestChangeDetail(t *testing.T) {
 	// Arrival gate moved (origin unchanged) → arrival phrasing.
 	prev := alertState{destGate: "C1"}
 	cur := alertState{destGate: "C3"}
-	if got := changeDetail("gate", prev, cur, noEff); got != "now arrives at gate C3" {
+	if got := changeDetail("arrival_gate", prev, cur, noEff); got != "now arrives at gate C3" {
 		t.Errorf("dest-gate detail = %q", got)
 	}
 	// Nothing at either end matches the kind → the generic phrasing.
@@ -219,6 +219,12 @@ func TestChangeDetail(t *testing.T) {
 	}
 	if got := changeDetail("gate_assigned", alertState{}, alertState{}, noEff); got != "gate assigned" {
 		t.Errorf("unmatched gate_assigned detail = %q", got)
+	}
+	if got := changeDetail("arrival_gate", alertState{}, alertState{}, noEff); got != "gate changed" {
+		t.Errorf("unmatched arrival_gate detail = %q", got)
+	}
+	if got := changeDetail("arrival_gate_assigned", alertState{}, alertState{}, noEff); got != "gate assigned" {
+		t.Errorf("unmatched arrival_gate_assigned detail = %q", got)
 	}
 
 	// Arrival terminal moved (origin unchanged) → arrival phrasing.
@@ -901,7 +907,7 @@ func TestAlert_GateChangeAlwaysAlertsRegardlessOfThreshold(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != "gate" {
 		t.Fatalf("expected 1 gate alert, got %+v", got)
 	}
-	if !strings.Contains(got[0].Message, "B32") || !strings.Contains(got[0].Message, "Gate change") {
+	if !strings.Contains(got[0].Message, "B32") || !strings.HasPrefix(got[0].Message, "Departure gate change: ") {
 		t.Fatalf("gate message missing detail: %q", got[0].Message)
 	}
 	if cap.count() != 1 {
@@ -1392,5 +1398,18 @@ func TestAlert_FloatingFlightWithEstimateSendsNoDelayAlert(t *testing.T) {
 	}
 	if cap.count() != 0 {
 		t.Fatalf("expected no email, got %d", cap.count())
+	}
+}
+
+// Every kind but a delay bypasses the recipient's delay threshold, including
+// the arrival-gate kinds split out for issue #176.
+func TestAlwaysAlerts(t *testing.T) {
+	for _, kind := range []string{"cancelled", "diverted", "reinstated", "gate", "arrival_gate", "gate_assigned", "arrival_gate_assigned", "belt", "terminal"} {
+		if !alwaysAlerts(kind) {
+			t.Errorf("alwaysAlerts(%q) = false, want true", kind)
+		}
+	}
+	if alwaysAlerts("delayed") {
+		t.Error("alwaysAlerts(\"delayed\") = true, want false")
 	}
 }

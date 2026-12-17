@@ -34,8 +34,9 @@ import (
 // the poller persists the live value each tick. When a part's origin_gate or
 // dest_gate changes to a NEW non-empty value we always-alert (like
 // cancellation; not threshold-gated). A gate appearing where there was none is
-// announced as an assignment ("gate_assigned"), and only a known gate moving to
-// a different one as a change ("gate"). The gate is folded into the dedupe
+// announced as an assignment ("gate_assigned", or "arrival_gate_assigned" for
+// the arrival end), and only a known gate moving to a different one as a change
+// ("gate", or "arrival_gate"). The gate is folded into the dedupe
 // signature so the same gate isn't re-alerted on the next tick.
 //
 // Terminal (origin_terminal/dest_terminal) is noisier. Only a known terminal
@@ -400,19 +401,28 @@ func changeKind(prev, cur alertState) string {
 	if prev.status == "Cancelled" && cur.status != "Cancelled" {
 		return "reinstated"
 	}
-	// Gate change: a known departure or arrival gate that moved to a
-	// different one. Always-alert (like cancellation), ahead of a delay so a
-	// flight that both slips and re-gates leads with the actionable gate. A
-	// gate going empty (provider dropped the field) is not a change worth
-	// alerting. A move at either end leads over an assignment at the other,
-	// since a move is what sends someone the wrong way.
-	if gateMoved(prev.originGate, cur.originGate) || gateMoved(prev.destGate, cur.destGate) {
+	// Gate change: a known departure ("gate") or arrival ("arrival_gate")
+	// gate that moved to a different one. Always-alert (like cancellation),
+	// ahead of a delay so a flight that both slips and re-gates leads with the
+	// actionable gate. A gate going empty (provider dropped the field) is not
+	// a change worth alerting. A move at either end leads over an assignment
+	// at the other, since a move is what sends someone the wrong way, and the
+	// departure end leads when both moved. The two ends are separate kinds so
+	// the headline says which gate it is (issue #176): it is usually only the
+	// departure gate a traveller needs to hear about quickly.
+	if gateMoved(prev.originGate, cur.originGate) {
 		return "gate"
+	}
+	if gateMoved(prev.destGate, cur.destGate) {
+		return "arrival_gate"
 	}
 	// Gate assigned: a gate appearing where there was none. Still always-alert
 	// (it is what a traveller is waiting for), but not called a change.
-	if gateAssigned(prev.originGate, cur.originGate) || gateAssigned(prev.destGate, cur.destGate) {
+	if gateAssigned(prev.originGate, cur.originGate) {
 		return "gate_assigned"
+	}
+	if gateAssigned(prev.destGate, cur.destGate) {
+		return "arrival_gate_assigned"
 	}
 	// Baggage belt: the arrival belt became a NEW non-empty value. Always-alert
 	// like gate (the belt is published near arrival; a reassignment is exactly
@@ -474,9 +484,8 @@ func terminalChanged(prev, cur string) bool {
 
 // changeDetail builds the human phrase appended to the headline. For a delay it
 // names the airline's revised departure; for a gate change it names the new gate
-// (departure preferred when both moved) and for an assignment the gate assigned,
-// adding that end's terminal when it changed alongside the gate inside the
-// quiet period; a reinstatement names the revised departure when there is one;
+// and for an assignment the gate assigned, adding that end's terminal when it
+// changed alongside the gate inside the quiet period; a reinstatement names the revised departure when there is one;
 // cancellation/diversion stand alone.
 func changeDetail(kind string, prev, cur alertState, f *store.Flight) string {
 	switch kind {
@@ -496,6 +505,8 @@ func changeDetail(kind string, prev, cur alertState, f *store.Flight) string {
 		if gateMoved(prev.originGate, cur.originGate) {
 			return "now departs gate " + cur.originGate + withTerminal(cur.originTerminalWithGate, cur.originTerminal)
 		}
+		return "gate changed"
+	case "arrival_gate":
 		if gateMoved(prev.destGate, cur.destGate) {
 			return "now arrives at gate " + cur.destGate + withTerminal(cur.destTerminalWithGate, cur.destTerminal)
 		}
@@ -504,6 +515,8 @@ func changeDetail(kind string, prev, cur alertState, f *store.Flight) string {
 		if gateAssigned(prev.originGate, cur.originGate) {
 			return "departs gate " + cur.originGate + withTerminal(cur.originTerminalWithGate, cur.originTerminal)
 		}
+		return "gate assigned"
+	case "arrival_gate_assigned":
 		if gateAssigned(prev.destGate, cur.destGate) {
 			return "arrives at gate " + cur.destGate + withTerminal(cur.destTerminalWithGate, cur.destTerminal)
 		}
@@ -566,6 +579,16 @@ func alertMessage(ident, kind, detail string) string {
 	return subj
 }
 
+// alwaysAlerts reports whether kind alerts every recipient regardless of their
+// min_delay_min threshold, which only ever filters delays.
+func alwaysAlerts(kind string) bool {
+	switch kind {
+	case "cancelled", "diverted", "reinstated", "gate", "arrival_gate", "gate_assigned", "arrival_gate_assigned", "belt", "terminal":
+		return true
+	}
+	return false
+}
+
 // dispatchAlert fans the change out to every recipient, filtered by each user's
 // alert_prefs: in-app via a per-user notifications.updated-style SSE event, and
 // email via the mailer when an address is on file and email alerts are on. For
@@ -578,7 +601,7 @@ func (p *Poller) dispatchAlert(
 	st alertState,
 	recips []store.AlertRecipient,
 ) {
-	always := kind == "cancelled" || kind == "diverted" || kind == "reinstated" || kind == "gate" || kind == "gate_assigned" || kind == "belt" || kind == "terminal"
+	always := alwaysAlerts(kind)
 
 	for _, r := range recips {
 		// Threshold filter for delays only; cancellations/diversions always

@@ -437,7 +437,7 @@ export const HELP_PAGES: HelpPage[] = [
         <SectionTitle>Alerts inbox</SectionTitle>
         <FeatureItem
           title="What lands here"
-          description="Flight changes — delays, a gate being assigned or changed, terminal changes, the arrival baggage belt, cancellations and diversions — plus reminders and notifications that a trip has been shared with you. A badge on the bell shows the unread count."
+          description="Flight changes — delays, a departure or arrival gate being assigned or changed (each alert says which gate), terminal changes, the arrival baggage belt, cancellations and diversions — plus reminders and notifications that a trip has been shared with you. A badge on the bell shows the unread count."
         />
         <FeatureItem
           title="Open, delete, clear"

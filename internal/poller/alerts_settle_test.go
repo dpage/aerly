@@ -41,7 +41,7 @@ func TestEvaluateAlertSequences(t *testing.T) {
 		{
 			name:  "destination gate first assigned",
 			depIn: far,
-			polls: []pollStep{{destGate: "B12", wantKind: "gate_assigned", wantDetail: "arrives at gate B12"}},
+			polls: []pollStep{{destGate: "B12", wantKind: "arrival_gate_assigned", wantDetail: "arrives at gate B12"}},
 		},
 		{
 			name:  "origin gate moves",
@@ -53,13 +53,13 @@ func TestEvaluateAlertSequences(t *testing.T) {
 			name:  "destination gate moves",
 			depIn: far,
 			start: pollStep{destGate: "B12"},
-			polls: []pollStep{{destGate: "B14", wantKind: "gate", wantDetail: "now arrives at gate B14"}},
+			polls: []pollStep{{destGate: "B14", wantKind: "arrival_gate", wantDetail: "now arrives at gate B14"}},
 		},
 		{
 			name:  "a move at one end leads over an assignment at the other",
 			depIn: far,
 			start: pollStep{destGate: "B12"},
-			polls: []pollStep{{originGate: "A12", destGate: "B14", wantKind: "gate", wantDetail: "now arrives at gate B14"}},
+			polls: []pollStep{{originGate: "A12", destGate: "B14", wantKind: "arrival_gate", wantDetail: "now arrives at gate B14"}},
 		},
 		{
 			name:  "gate assigned inside the quiet period still alerts",
@@ -168,7 +168,7 @@ func TestEvaluateAlertSequences(t *testing.T) {
 			depIn: near,
 			start: pollStep{destGate: "B12", destTerminal: "1"},
 			polls: []pollStep{
-				{destGate: "B14", destTerminal: "3", wantKind: "gate", wantDetail: "now arrives at gate B14, terminal 3"},
+				{destGate: "B14", destTerminal: "3", wantKind: "arrival_gate", wantDetail: "now arrives at gate B14, terminal 3"},
 				{destGate: "B14", destTerminal: "3"},
 			},
 		},
