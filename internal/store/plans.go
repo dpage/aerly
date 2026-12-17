@@ -1234,7 +1234,11 @@ func (s *Store) PartsNeedingTZ(ctx context.Context) ([]*PlanPart, error) {
 // address — without it those endpoints would never be backfilled — and so is a
 // train or ground station name, which resolves to its city. Flights are
 // excluded: their IATA-code labels are located via the airport table / poller.
-// Idempotent: once a part has coordinates it stops matching.
+// A hotel whose address is only in its hotel_details (calendar-feed imports
+// from before July 2026) is included too, since geocode.PlanParts falls back
+// to that address. Idempotent: once a part has coordinates it stops matching;
+// a part whose address never resolves is retried on each startup, as any
+// unresolvable address already is.
 func (s *Store) PlanIDsNeedingGeocode(ctx context.Context) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT part.plan_id
@@ -1244,7 +1248,10 @@ func (s *Store) PlanIDsNeedingGeocode(ctx context.Context) ([]int64, error) {
 		  AND pl.type <> 'flight'
 		  AND ((part.start_lat IS NULL AND (part.start_address <> ''
 		        OR part.start_label ILIKE '%airport%' OR part.start_label ILIKE '%terminal%'
-		        OR (pl.type IN ('train', 'ground') AND part.start_label <> '')))
+		        OR (pl.type IN ('train', 'ground') AND part.start_label <> '')
+		        OR (pl.type = 'hotel' AND EXISTS (
+		              SELECT 1 FROM hotel_details hd
+		              WHERE hd.plan_part_id = part.id AND hd.address <> ''))))
 		    OR (part.end_lat IS NULL AND (part.end_address <> ''
 		        OR part.end_label ILIKE '%airport%' OR part.end_label ILIKE '%terminal%'
 		        OR (pl.type IN ('train', 'ground') AND part.end_label <> ''))))

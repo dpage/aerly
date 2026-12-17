@@ -410,9 +410,29 @@ func TestG1PlanIDsNeedingGeocode(t *testing.T) {
 			t.Fatalf("insert label-only part: %v", err)
 		}
 	}
+	// A hotel whose address is only in its hotel details is a candidate; one
+	// with no address anywhere is not.
+	detailHotel := mkPlanType(t, s, trip, owner, "hotel")
+	bareHotel := mkPlanType(t, s, trip, owner, "hotel")
+	for p, addr := range map[int64]string{detailHotel: "1 Example Street, Exampleton", bareHotel: ""} {
+		if _, err := s.pool.Exec(ctx, `
+			WITH part AS (
+				INSERT INTO plan_parts (plan_id, starts_at, start_label, status)
+				VALUES ($1, $2, 'Example Hotel', 'confirmed') RETURNING id)
+			INSERT INTO hotel_details (plan_part_id, address) SELECT id, $3 FROM part`,
+			p, now, addr); err != nil {
+			t.Fatalf("insert hotel part: %v", err)
+		}
+	}
 	ids, err := s.PlanIDsNeedingGeocode(ctx)
 	if err != nil {
 		t.Fatalf("PlanIDsNeedingGeocode: %v", err)
+	}
+	if !containsID(ids, detailHotel) {
+		t.Errorf("hotel %d with a details address not returned: %+v", detailHotel, ids)
+	}
+	if containsID(ids, bareHotel) {
+		t.Errorf("hotel %d with no address returned: %+v", bareHotel, ids)
 	}
 	if !containsID(ids, plan) {
 		t.Fatalf("plan %d needing geocode not returned: %+v", plan, ids)
