@@ -605,6 +605,30 @@ export interface PlanPart {
    * per-person colour so each person's trips share a hue (issue #13). Absent
    * (or 0) when unknown. */
   trip_owner_id?: number;
+  /** The containing trip's id. Absent on payloads from older servers. */
+  trip_id?: number;
+  /** The city and lowercase ISO 3166-1 alpha-2 country each end is in, as the
+   * server's reverse geocoding found them. Absent until resolved, and for an
+   * end without coordinates; a rural end may have a country but no city. */
+  start_city?: string;
+  start_country?: string;
+  end_city?: string;
+  end_country?: string;
+}
+
+/** A trip as listed in the travel history payload: just enough to name it. */
+export interface TravelTrip {
+  id: number;
+  name: string;
+  country_code?: string;
+}
+
+/** GET /api/me/travel: every non-dismissed part of every plan the viewer
+ * travels on, across all time, ordered by start, with the trips they belong
+ * to. Cancelled parts are included; the client leaves them out of the figures. */
+export interface TravelHistoryResponse {
+  trips: TravelTrip[];
+  parts: PlanPart[];
 }
 
 export interface Plan {
