@@ -148,6 +148,73 @@ func TestPlanParts_Backfills(t *testing.T) {
 	}
 }
 
+// TestPlanParts_HotelDetailsAddress covers hotels imported with their address
+// only in hotel_details: the details address is geocoded when the part has
+// none, and one that does not resolve leaves the part unplaced, with no error
+// and no more lookups than an unresolvable start_address costs.
+func TestPlanParts_HotelDetailsAddress(t *testing.T) {
+	pool := testsupport.NewPool(t)
+	if pool == nil {
+		return
+	}
+	st := store.New(pool)
+	ctx := context.Background()
+	owner := testsupport.InsertUser(t, pool, "planparts-hoteldetails", false, true)
+	trip := mkTripDB(t, pool, owner)
+	starts := time.Date(2026, 6, 1, 15, 0, 0, 0, time.UTC)
+	ends := time.Date(2026, 6, 3, 11, 0, 0, 0, time.UTC)
+
+	mkHotel := func(addr string) int64 {
+		t.Helper()
+		pl, err := st.CreatePlan(ctx, store.CreatePlanPayload{
+			TripID: trip, Type: "hotel", Title: "Example Hotel",
+			Parts: []store.CreatePlanPartPayload{{
+				StartsAt: starts, EndsAt: &ends,
+				StartLabel:    "Example Hotel",
+				Hotel:         &store.HotelDetail{PropertyName: "Example Hotel", Address: addr},
+				StartTZSource: "floating",
+				EndTZSource:   "floating",
+			}},
+		}, owner)
+		if err != nil {
+			t.Fatalf("CreatePlan(hotel): %v", err)
+		}
+		return pl.ID
+	}
+	placed := mkHotel("1 Example Street\nLondon\nUnited Kingdom")
+	unplaced := mkHotel("Booking ref EX123 pay at the property")
+
+	var queries []stubQuery
+	g := stubGeo{
+		resolves: map[string][2]float64{"1 Example Street, London, United Kingdom": {londonLat, londonLon}},
+		queries:  &queries,
+	}
+	changed, err := PlanParts(ctx, st, testResolver(g, nil), placed)
+	if err != nil || !changed {
+		t.Fatalf("PlanParts(placed) = (%v, %v), want (true, nil)", changed, err)
+	}
+	parts, err := st.PartsByPlan(ctx, placed)
+	if err != nil || len(parts) != 1 {
+		t.Fatalf("PartsByPlan(placed) = %d, %v", len(parts), err)
+	}
+	if p := parts[0]; p.StartLat == nil || *p.StartLat != londonLat || p.StartTZ != "Europe/London" {
+		t.Errorf("placed hotel = lat %v tz %q, want %v Europe/London", p.StartLat, p.StartTZ, londonLat)
+	}
+
+	queries = nil
+	changed, err = PlanParts(ctx, st, testResolver(g, nil), unplaced)
+	if err != nil || changed {
+		t.Fatalf("PlanParts(unplaced) = (%v, %v), want (false, nil)", changed, err)
+	}
+	if len(queries) != 1 || queries[0].q != "Booking ref EX123 pay at the property" {
+		t.Errorf("unplaced hotel queries = %+v, want the one details-address lookup", queries)
+	}
+	parts, err = st.PartsByPlan(ctx, unplaced)
+	if err != nil || len(parts) != 1 || parts[0].StartLat != nil {
+		t.Errorf("unplaced hotel parts = %+v, %v; want one part with no coordinates", parts, err)
+	}
+}
+
 // TestPlanParts_NoChange covers the path where nothing needs filling: a part
 // that already has coordinates and a tz yields no update (changed=false).
 func TestPlanParts_NoChange(t *testing.T) {

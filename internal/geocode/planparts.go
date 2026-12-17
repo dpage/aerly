@@ -56,10 +56,14 @@ func PlanParts(ctx context.Context, st *store.Store, r *Resolver, planID int64) 
 		// over it, even if its coordinates were somehow cleared.
 		pinned := true
 		if startLat == nil && !p.StartCoordsPinned {
-			if homeLat != nil && addressIsHome(p.StartAddress, homeAddr) {
+			startAddr := p.StartAddress
+			if startAddr == "" {
+				startAddr = hotelAddress(ctx, st, p)
+			}
+			if homeLat != nil && addressIsHome(startAddr, homeAddr) {
 				payload.StartLat, payload.StartLon, payload.StartCoordsPinned = homeLat, homeLon, &pinned
 				startLat, startLon = homeLat, homeLon
-			} else if lat, lon, ok := r.Endpoint(ctx, p.Type, p.StartAddress, p.StartLabel, tripCountry); ok {
+			} else if lat, lon, ok := r.Endpoint(ctx, p.Type, startAddr, p.StartLabel, tripCountry); ok {
 				payload.StartLat, payload.StartLon = &lat, &lon
 				startLat, startLon = &lat, &lon
 			}
@@ -108,6 +112,22 @@ func PlanParts(ctx context.Context, st *store.Store, r *Resolver, planID int64) 
 		resolvePlanPlaces(ctx, st, cr, planID)
 	}
 	return changed, nil
+}
+
+// hotelAddress returns the address held in a hotel part's details, or "" for
+// any other part or when there is none. Hotels imported from calendar feeds
+// before July 2026 carry their address only there, with an empty
+// start_address, so this is the fallback that lets them geocode at all.
+// Best-effort: a failed lookup just means no fallback.
+func hotelAddress(ctx context.Context, st *store.Store, p *store.PlanPart) string {
+	if p.Type != "hotel" {
+		return ""
+	}
+	d, err := st.HotelDetailFor(ctx, p.ID)
+	if err != nil || d == nil {
+		return ""
+	}
+	return d.Address
 }
 
 // planOwnerHome returns the plan owner's normalised home address and pinned home
