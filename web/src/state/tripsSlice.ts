@@ -31,6 +31,10 @@ export interface TripsSlice {
   currentTripStatus: 'loading' | 'loaded' | 'error';
   tripsLoading: boolean;
   tagSuggestions: TagSuggestion[];
+  /** How many live trip.updated / plan.updated / plan.deleted events have
+   * arrived per trip id since load. Views that cache a trip's plans themselves
+   * (the trip calendar) refetch a trip when its count moves. */
+  tripRevisions: Record<number, number>;
 
   listTrips: () => Promise<void>;
   loadTrip: (id: number) => Promise<void>;
@@ -44,6 +48,8 @@ export interface TripsSlice {
   removeTripPassenger: (tripId: number, userId: number) => Promise<void>;
   setTripTags: (tripId: number, labels: string[]) => Promise<void>;
   suggestTags: (q: string) => Promise<void>;
+  /** Record a live change to a trip or its plans (bumps tripRevisions). */
+  noteTripChanged: (id: number) => void;
   setTripShareAllFriends: (tripId: number, role: 'viewer' | 'editor' | null) => Promise<void>;
   shareTripByEmail: (tripId: number, input: ShareByEmailTripInput) => Promise<void>;
   notifyTripShares: (tripId: number, input: NotifySharesInput) => Promise<void>;
@@ -62,6 +68,11 @@ export const createTripsSlice: StateCreator<StoreState, [], [], TripsSlice> = (s
     currentTripStatus: 'loading',
     tripsLoading: false,
     tagSuggestions: [],
+    tripRevisions: {},
+
+    noteTripChanged(id) {
+      set((s) => ({ tripRevisions: { ...s.tripRevisions, [id]: (s.tripRevisions[id] ?? 0) + 1 } }));
+    },
 
     async listTrips() {
       set({ tripsLoading: true });

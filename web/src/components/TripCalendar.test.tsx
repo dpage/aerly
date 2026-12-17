@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import type { Plan, PlanType, Trip } from '../api/types';
 
+const store = vi.hoisted(() => ({ tripRevisions: {} as Record<number, number> }));
 vi.mock('../state/store', () => ({
-  useStore: (sel: (s: { users: unknown[] }) => unknown) => sel({ users: [] }),
+  useStore: (sel: (s: { users: unknown[]; tripRevisions: Record<number, number> }) => unknown) =>
+    sel({ users: [], tripRevisions: store.tripRevisions }),
 }));
 vi.mock('../api/client', () => ({ api: { getTrip: vi.fn() } }));
 
@@ -45,15 +47,26 @@ function Where() {
   return <div>at {useLocation().pathname}</div>;
 }
 
-function renderCalendar(trips: Trip[], byOwner = false) {
-  return render(
+function calendar(trips: Trip[], byOwner = false) {
+  return (
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<TripCalendar trips={trips} byOwner={byOwner} />} />
         <Route path="*" element={<Where />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderCalendar(trips: Trip[], byOwner = false) {
+  return render(calendar(trips, byOwner));
+}
+
+/** A getTrip result the test settles by hand. */
+function deferred() {
+  let resolve!: (v: unknown) => void;
+  const promise = new Promise((r) => (resolve = r));
+  return { promise, resolve };
 }
 
 const monthHeading = () => screen.getByRole('heading', { level: 6 }).textContent;
@@ -61,6 +74,7 @@ const monthHeading = () => screen.getByRole('heading', { level: 6 }).textContent
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetTrip.mockResolvedValue({});
+  store.tripRevisions = {};
 });
 
 describe('TripCalendar', () => {
@@ -158,5 +172,64 @@ describe('TripCalendar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Previous month' }));
     await userEvent.click(screen.getByRole('button', { name: 'Today' }));
     expect(monthHeading()).toBe(current);
+  });
+
+  it('fetches only the changed trip again after a live update', async () => {
+    mockGetTrip.mockImplementation((id: number) =>
+      Promise.resolve({ plans: [plan(id, 'meeting', `Old ${id}`, `${day(10)}T09:00:00Z`)] }),
+    );
+    const trips = [trip({ id: 1, starts_on: day(10) }), trip({ id: 2, starts_on: day(10) })];
+    const view = renderCalendar(trips);
+    expect(await screen.findByRole('button', { name: /Old 2/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Old 1/ })).toBeInTheDocument();
+    expect(mockGetTrip).toHaveBeenCalledTimes(2);
+
+    mockGetTrip.mockResolvedValue({
+      plans: [plan(1, 'meeting', 'New 1', `${day(10)}T09:00:00Z`)],
+    });
+    store.tripRevisions = { 1: 1 };
+    view.rerender(calendar(trips));
+
+    expect(await screen.findByRole('button', { name: /New 1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Old 1/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Old 2/ })).toBeInTheDocument();
+    expect(mockGetTrip).toHaveBeenCalledTimes(3);
+    expect(mockGetTrip).toHaveBeenLastCalledWith(1);
+  });
+
+  it('does not request a trip again whilst its fetch is in flight', async () => {
+    const pending = deferred();
+    mockGetTrip.mockReturnValue(pending.promise);
+    const view = renderCalendar([trip({ id: 1, starts_on: day(10) })]);
+    // A store update hands the calendar a new trips array mid-fetch.
+    view.rerender(calendar([trip({ id: 1, starts_on: day(10) })]));
+    expect(mockGetTrip).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve({ plans: [plan(1, 'meeting', 'Standup', `${day(10)}T09:00:00Z`)] });
+    });
+    expect(screen.getByRole('button', { name: /Standup/ })).toBeInTheDocument();
+    expect(mockGetTrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the newer plans when an older fetch finishes last', async () => {
+    const older = deferred();
+    const newer = deferred();
+    mockGetTrip.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const trips = [trip({ id: 1, starts_on: day(10) })];
+    const view = renderCalendar(trips);
+    store.tripRevisions = { 1: 1 };
+    view.rerender(calendar(trips));
+    expect(mockGetTrip).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      newer.resolve({ plans: [plan(1, 'meeting', 'Newer', `${day(10)}T09:00:00Z`)] });
+    });
+    await act(async () => {
+      older.resolve({ plans: [plan(1, 'meeting', 'Older', `${day(10)}T09:00:00Z`)] });
+    });
+    expect(screen.getByRole('button', { name: /Newer/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Older/ })).not.toBeInTheDocument();
+    expect(mockGetTrip).toHaveBeenCalledTimes(2);
   });
 });

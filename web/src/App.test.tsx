@@ -30,6 +30,7 @@ const h = vi.hoisted(() => {
       loadTrip: vi.fn(),
       listTrips: vi.fn(),
       loadTracker: vi.fn(),
+      noteTripChanged: vi.fn(),
       applyNotificationsUpdate: vi.fn(),
       users: [] as Array<{ id: number; name: string }>,
       updateAvailable: false,
@@ -131,6 +132,7 @@ describe('App', () => {
     // Every trip event re-lists trips so a brand-new ingested trip appears
     // without a manual refresh — even when it's not the open one.
     handlers.onTrip!(5);
+    expect(state.noteTripChanged).toHaveBeenCalledWith(5);
     expect(state.listTrips).toHaveBeenCalled();
     expect(state.loadTrip).toHaveBeenCalledWith(5);
     state.loadTrip.mockClear();
@@ -141,7 +143,9 @@ describe('App', () => {
     // onPlan re-lists, refetches the open trip when it matches, and always
     // refreshes the tracker.
     state.listTrips.mockClear();
+    state.noteTripChanged.mockClear();
     handlers.onPlan!(5);
+    expect(state.noteTripChanged).toHaveBeenCalledWith(5);
     expect(state.listTrips).toHaveBeenCalled();
     expect(state.loadTrip).toHaveBeenCalledWith(5);
     expect(state.loadTracker).toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -31,7 +31,8 @@ import PlanTypeIcon from './PlanTypeIcon';
 /** Month calendar of trips: each trip is one bar spanning its days, and each of
  * its plans sits as an entry on the local day it happens (the same day the
  * trip's timeline files it under). The list payload carries no plans, so the
- * plans of the trips on screen are fetched on demand and kept while mounted. */
+ * plans of the trips on screen are fetched on demand and kept while mounted,
+ * fetched again for a trip when a live update says it changed. */
 export default function TripCalendar({
   trips,
   byOwner = false,
@@ -69,36 +70,38 @@ export default function TripCalendar({
     [ranges, gridStart, gridEnd],
   );
 
-  // Plans per trip id, fetched for the trips on screen; null if the fetch failed.
-  const [plans, setPlans] = useState<Map<number, Plan[] | null>>(() => new Map());
-  const [loading, setLoading] = useState(false);
+  // Plans per trip id, fetched for the trips on screen, with the trip's live
+  // revision they were fetched at; plans is null if the fetch failed. A live
+  // trip or plan event bumps the revision, so that trip alone is fetched again,
+  // its old plans staying on screen until the new ones arrive.
+  const revisions = useStore((s) => s.tripRevisions);
+  const [plans, setPlans] = useState<Map<number, Fetched>>(() => new Map());
+  // Revision being fetched per trip id. Not state, and nothing cancels a fetch:
+  // the effect reruns whenever the trips change identity, which mustn't throw
+  // away a batch in flight and request the same trips again.
+  const inFlight = useRef(new Map<number, number>());
   useEffect(() => {
-    const missing = visible.map((r) => r.trip.id).filter((id) => !plans.has(id));
-    if (missing.length === 0) return;
-    let cancelled = false;
-    setLoading(true);
-    void Promise.all(
-      missing.map((id) =>
-        api
-          .getTrip(id)
-          .then((t) => [id, t.plans ?? []] as const)
-          .catch(() => [id, null] as const),
-      ),
-    ).then((res) => {
-      if (cancelled) return;
-      setPlans((cur) => {
-        const next = new Map(cur);
-        for (const [id, p] of res) next.set(id, p);
-        return next;
-      });
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-      setLoading(false);
-    };
-  }, [visible, plans]);
-  const failed = visible.filter((r) => plans.get(r.trip.id) === null).length;
+    for (const { trip } of visible) {
+      const id = trip.id;
+      const rev = revisions[id] ?? 0;
+      if (plans.get(id)?.rev === rev || inFlight.current.get(id) === rev) continue;
+      inFlight.current.set(id, rev);
+      void api
+        .getTrip(id)
+        .then((t) => t.plans ?? [])
+        .catch(() => null)
+        .then((p) => {
+          if (inFlight.current.get(id) === rev) inFlight.current.delete(id);
+          setPlans((cur) => {
+            // A slower response for an older revision mustn't overwrite a newer one.
+            if ((cur.get(id)?.rev ?? -1) > rev) return cur;
+            return new Map(cur).set(id, { rev, plans: p });
+          });
+        });
+    }
+  }, [visible, plans, revisions]);
+  const loading = visible.some((r) => plans.get(r.trip.id)?.rev !== (revisions[r.trip.id] ?? 0));
+  const failed = visible.filter((r) => plans.get(r.trip.id)?.plans === null).length;
 
   const ownerId = (trip: Trip) => trip.members.find((m) => m.role === 'owner')?.user_id;
   const colorOf = (trip: Trip) =>
@@ -112,7 +115,7 @@ export default function TripCalendar({
   const entriesByDay = useMemo(() => {
     const map = new Map<string, Entry[]>();
     for (const { trip } of visible) {
-      for (const day of buildTimeline(plans.get(trip.id) ?? [])) {
+      for (const day of buildTimeline(plans.get(trip.id)?.plans ?? [])) {
         for (const { part, plan, edge } of day.parts) {
           const block =
             edge === 'last' ? (endBlockOf(part) ?? startBlockOf(part)) : startBlockOf(part);
@@ -339,6 +342,12 @@ export default function TripCalendar({
       )}
     </Box>
   );
+}
+
+/** A trip's plans as fetched at one live revision of it; null if the fetch failed. */
+interface Fetched {
+  rev: number;
+  plans: Plan[] | null;
 }
 
 interface Entry {

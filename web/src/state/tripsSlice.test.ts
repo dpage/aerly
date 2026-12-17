@@ -54,9 +54,26 @@ function tripWithPlans(over: Partial<Trip> = {}, plans: Plan[] = []): Trip & { p
 beforeEach(() => {
   vi.clearAllMocks();
   useStore.setState(
-    { trips: [], currentTrip: null, tripsLoading: false, tagSuggestions: [], error: null },
+    {
+      trips: [],
+      currentTrip: null,
+      tripsLoading: false,
+      tagSuggestions: [],
+      tripRevisions: {},
+      error: null,
+    },
     false,
   );
+});
+
+describe('noteTripChanged', () => {
+  it('counts live changes per trip', () => {
+    const { noteTripChanged } = useStore.getState();
+    noteTripChanged(1);
+    noteTripChanged(1);
+    noteTripChanged(2);
+    expect(useStore.getState().tripRevisions).toEqual({ 1: 2, 2: 1 });
+  });
 });
 
 describe('listTrips', () => {
