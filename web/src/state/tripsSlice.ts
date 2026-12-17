@@ -32,8 +32,9 @@ export interface TripsSlice {
   currentTripStatus: 'loading' | 'loaded' | 'error';
   tripsLoading: boolean;
   tagSuggestions: TagSuggestion[];
-  /** How many live trip.updated / plan.updated / plan.deleted events have
-   * arrived per trip id since load. Views that cache a trip's plans themselves
+  /** How many live trip.updated / plan.updated / plan.deleted events, and
+   * plan_part.updated events that moved a part's times (see livePartTimes),
+   * have arrived per trip id since load. Views that cache a trip's plans themselves
    * (the trip calendar) refetch a trip when its count moves. */
   tripRevisions: Record<number, number>;
 

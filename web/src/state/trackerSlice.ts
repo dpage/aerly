@@ -104,8 +104,18 @@ export interface TrackerSlice {
    * TrackerPartDTO). Folds the live status/position into the matching full part
    * in the tracker list AND the open trip's timeline — never replaces a row
    * wholesale (that would wipe its coordinates + detail). Idempotent: a part not
-   * present in either is a no-op. */
+   * present in either is a no-op. When the part's departure or status differs
+   * from the last event seen for it, also notes its trip as changed, so the trip
+   * calendar refetches that trip (see livePartTimes). */
   applyPlanPartUpdate: (part: TrackerPart) => void;
+  /** The departure and status ("<effective_at>|<status>") of the last
+   * plan_part.updated event seen per part id. The poller also sends that event
+   * for every position report whilst a flight is airborne, so the trip calendar
+   * is told only when these change: the event carries no arrival or time
+   * blocks to patch its cached part with, and status stands in for the arrival
+   * settling (Landed, Arrived). A part's first event counts as a change, since
+   * the calendar may have fetched it before the change the event reports. */
+  livePartTimes: Record<number, string>;
 }
 
 export const createTrackerSlice: StateCreator<StoreState, [], [], TrackerSlice> = (set, get) => {
@@ -117,6 +127,7 @@ export const createTrackerSlice: StateCreator<StoreState, [], [], TrackerSlice> 
     trackerLoading: false,
     trackerMineOnly: filters.mineOnly,
     trackerHiddenTypes: filters.hiddenTypes,
+    livePartTimes: {},
 
     setTrackerMineOnly(value) {
       set({ trackerMineOnly: value });
@@ -153,6 +164,11 @@ export const createTrackerSlice: StateCreator<StoreState, [], [], TrackerSlice> 
     },
 
     applyPlanPartUpdate(update) {
+      const times = `${update.effective_at}|${update.status}`;
+      if (get().livePartTimes[update.plan_part_id] !== times) {
+        set((s) => ({ livePartTimes: { ...s.livePartTimes, [update.plan_part_id]: times } }));
+        get().noteTripChanged(update.trip_id);
+      }
       set((s) => {
         // 1. Tracker list: fold the live fields into the matching full part in
         //    place. Don't insert a part that isn't already listed — the list is

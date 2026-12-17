@@ -95,6 +95,8 @@ beforeEach(() => {
       error: null,
       trackerMineOnly: false,
       trackerHiddenTypes: [],
+      livePartTimes: {},
+      tripRevisions: {},
     },
     false,
   );
@@ -374,6 +376,43 @@ describe('applyPlanPartUpdate', () => {
     // The open trip is untouched (same object identity, unchanged status).
     expect(useStore.getState().currentTrip).toBe(open);
     expect(useStore.getState().currentTrip!.plans[0].parts[0].status).toBe('planned');
+  });
+});
+
+describe('applyPlanPartUpdate trip revisions', () => {
+  const revisions = () => useStore.getState().tripRevisions;
+
+  it("notes the trip changed on a part's first event", () => {
+    useStore.getState().applyPlanPartUpdate(trackerPart());
+    expect(revisions()).toEqual({ 30: 1 });
+  });
+
+  it('does not note a change when only the position moves', () => {
+    const pos = (lat: number) => ({ ts: '2024-01-01T12:00:00Z', lat, lon: 0, is_estimated: false });
+    const { applyPlanPartUpdate } = useStore.getState();
+    applyPlanPartUpdate(trackerPart({ latest_position: pos(1) }));
+    applyPlanPartUpdate(trackerPart({ latest_position: pos(2) }));
+    applyPlanPartUpdate(
+      trackerPart({ latest_position: pos(3), last_polled_at: '2024-01-01T12:05:00Z' }),
+    );
+    expect(revisions()).toEqual({ 30: 1 });
+  });
+
+  it('notes the trip changed when the departure or status moves', () => {
+    const { applyPlanPartUpdate } = useStore.getState();
+    applyPlanPartUpdate(trackerPart());
+    applyPlanPartUpdate(trackerPart({ effective_at: '2024-01-01T11:30:00Z' }));
+    expect(revisions()).toEqual({ 30: 2 });
+    applyPlanPartUpdate(trackerPart({ effective_at: '2024-01-01T11:30:00Z', status: 'Enroute' }));
+    expect(revisions()).toEqual({ 30: 3 });
+  });
+
+  it('tracks each part separately', () => {
+    const { applyPlanPartUpdate } = useStore.getState();
+    applyPlanPartUpdate(trackerPart({ plan_part_id: 10, trip_id: 30 }));
+    applyPlanPartUpdate(trackerPart({ plan_part_id: 11, trip_id: 31 }));
+    applyPlanPartUpdate(trackerPart({ plan_part_id: 10, trip_id: 30 }));
+    expect(revisions()).toEqual({ 30: 1, 31: 1 });
   });
 });
 

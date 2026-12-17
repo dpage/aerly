@@ -86,7 +86,9 @@ export default function App() {
       {
         // The poller broadcasts plan_part.updated (a TrackerPartDTO) when a
         // tracked part refreshes. Fold it into the open trip's timeline and the
-        // tracker convergence list so the shared timeline updates live.
+        // tracker convergence list so the shared timeline updates live; a
+        // change to its departure or status also bumps the trip's revision,
+        // so the trip calendar refetches it.
         onPlanPart: (part) => applyPlanPartUpdate(part),
         // trip.updated / plan.updated / plan.deleted fire after user-driven
         // trip & plan edits AND after an email-ingested booking commits (the
