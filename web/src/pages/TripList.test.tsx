@@ -34,7 +34,7 @@ vi.mock('../state/store', () => ({
 }));
 
 vi.mock('../api/client', () => ({
-  api: { listTrips: vi.fn(), importTrip: vi.fn(), exportTripsPdf: vi.fn() },
+  api: { listTrips: vi.fn(), importTrip: vi.fn(), exportTripsPdf: vi.fn(), getTrip: vi.fn() },
 }));
 
 const pwa = vi.hoisted(() => ({ online: true }));
@@ -46,6 +46,7 @@ import { api } from '../api/client';
 const mockApiListTrips = api.listTrips as unknown as ReturnType<typeof vi.fn>;
 const mockImportTrip = api.importTrip as unknown as ReturnType<typeof vi.fn>;
 const mockExportTripsPdf = api.exportTripsPdf as unknown as ReturnType<typeof vi.fn>;
+const mockGetTrip = api.getTrip as unknown as ReturnType<typeof vi.fn>;
 
 function trip(over: Partial<Trip> = {}): Trip {
   return {
@@ -99,6 +100,8 @@ beforeEach(() => {
   pwa.online = true;
   mockApiListTrips.mockResolvedValue([]);
   mockExportTripsPdf.mockResolvedValue(undefined);
+  mockGetTrip.mockResolvedValue({ plans: [] });
+  window.localStorage.clear();
 });
 
 describe('TripList', () => {
@@ -978,5 +981,53 @@ describe('TripList', () => {
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByText('C')).not.toBeInTheDocument();
     expect(screen.queryByText('D')).not.toBeInTheDocument();
+  });
+
+  it('switches to the calendar and remembers the choice', async () => {
+    state.trips = [trip({ id: 7, name: 'Lisbon', starts_on: dateOnly(0), ends_on: dateOnly(0) })];
+    const { unmount } = renderList();
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar view' }));
+
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lisbon' })).toBeInTheDocument();
+    await waitFor(() => expect(mockGetTrip).toHaveBeenCalledWith(7));
+
+    unmount();
+    renderList();
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
+  });
+
+  it('names the owner and reports matches and failed plans on the friends calendar', async () => {
+    window.localStorage.setItem('aerly:trip_list_view', 'calendar');
+    mockGetTrip.mockRejectedValue(new Error('nope'));
+    state.users = [user({ id: 2, name: 'Ada' })];
+    state.trips = [
+      trip({
+        id: 7,
+        name: 'Lisbon',
+        my_role: 'viewer',
+        members: [{ user_id: 2, role: 'owner' }],
+        starts_on: dateOnly(0),
+        ends_on: dateOnly(0),
+      }),
+    ];
+    renderList('friends');
+    expect(screen.getByRole('button', { name: 'Lisbon (Ada)' })).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't load plans for 1 trip/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('textbox'), 'lisbon');
+    expect(screen.getByText('1 trip matched')).toBeInTheDocument();
+  });
+
+  it('leaves past trips out of the PDF in calendar view', async () => {
+    state.trips = [
+      trip({ id: 1, name: 'Now', starts_on: dateOnly(0), ends_on: dateOnly(0) }),
+      trip({ id: 2, name: 'Old', starts_on: dateOnly(-30), ends_on: dateOnly(-29) }),
+    ];
+    renderList();
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar view' }));
+    await userEvent.click(screen.getByRole('button', { name: /more actions/i }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /download pdf/i }));
+    expect(mockExportTripsPdf).toHaveBeenCalledWith([1]);
   });
 });

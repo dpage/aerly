@@ -166,6 +166,15 @@ export const HELP_PAGES: HelpPage[] = [
           own trips live under <strong>My trips</strong> (along with any you&apos;re a passenger
           on); trips a friend has shared with you appear under <strong>Friends&apos; trips</strong>.
         </Body>
+        <SectionTitle>List or calendar</SectionTitle>
+        <FeatureItem
+          title="Calendar view"
+          description="Use the List / Calendar buttons beside the page title to switch either trips list to a month calendar. Each trip is a bar across its days, with its plans on the days they happen (hotels and hire cars show both ends). On Friends' trips the bars are coloured by owner, and hovering one names them. Your choice is remembered between visits."
+        />
+        <FeatureItem
+          title="Filtering and PDF"
+          description="The filter box works in both views. On My trips in calendar view, Download PDF (in the ⋮ menu) covers the trips matching the filter, or otherwise your current and upcoming trips."
+        />
         <SectionTitle>Dates</SectionTitle>
         <FeatureItem
           title="Optional, and auto-inferred"

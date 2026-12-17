@@ -24,10 +24,13 @@ import {
   Stack,
   Switch,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import ClearIcon from '@mui/icons-material/Clear';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -38,12 +41,14 @@ import PlaceIcon from '@mui/icons-material/Place';
 import SearchIcon from '@mui/icons-material/Search';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
+import ViewListIcon from '@mui/icons-material/ViewList';
 
 import { useStore } from '../state/store';
 import { useOnlineStatus } from '../pwa';
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
 import { userInitial, userName } from '../lib/format';
+import TripCalendar from '../components/TripCalendar';
 import { classifyTrip, fmtTripDates, tripSpan, type TripBucket } from '../lib/trip-format';
 
 /** Which slice of the viewer's trips a TripList shows:
@@ -104,6 +109,15 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
   };
 
   const mine = scope === 'mine';
+  const [view, setViewState] = useState<TripView>(loadView);
+  const setView = (v: TripView) => {
+    setViewState(v);
+    try {
+      window.localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // Storage blocked: keep the choice for this visit only.
+    }
+  };
   const isSuper = !mine && !!me?.is_superuser;
 
   // Superuser-only diagnostic toggles on the Friends' trips tab. Held in the
@@ -210,16 +224,25 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
 
   // The trips a "Download PDF" should cover: exactly the tiles on screen. With a
   // filter active that's every match; otherwise it's Happening now + Upcoming
-  // (always shown) plus the past trips from the years the user has expanded
-  // (reported by PastTripGroup, intersected with the current past trips so a
-  // stale id from a since-removed trip can't sneak in). Order follows the list.
+  // (always shown) plus, in the list view, the past trips from the years the user
+  // has expanded (reported by PastTripGroup, intersected with the current past
+  // trips so a stale id from a since-removed trip can't sneak in). Order follows
+  // the list.
   const exportTripIds = useMemo(() => {
     if (filteredTrips !== null) return filteredTrips.map((t) => t.id);
     const ids = [...groups.now, ...groups.upcoming].map((t) => t.id);
     const pastIds = new Set(groups.past.map((t) => t.id));
-    for (const id of visiblePastIds) if (pastIds.has(id)) ids.push(id);
+    if (view === 'list') for (const id of visiblePastIds) if (pastIds.has(id)) ids.push(id);
     return ids;
-  }, [filteredTrips, groups, visiblePastIds]);
+  }, [filteredTrips, groups, visiblePastIds, view]);
+
+  const matchedCount = filteredTrips !== null && (
+    <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+      {filteredTrips.length === 0
+        ? 'No matching trips'
+        : `${filteredTrips.length} trip${filteredTrips.length === 1 ? '' : 's'} matched`}
+    </Typography>
+  );
 
   const onDownloadPdf = async () => {
     if (!online || exportTripIds.length === 0) return;
@@ -231,11 +254,29 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
   };
 
   return (
-    <Box sx={{ px: 3, pt: 2, pb: 3, maxWidth: 760, mx: 'auto' }}>
+    <Box sx={{ px: 3, pt: 2, pb: 3, maxWidth: view === 'calendar' ? 1100 : 760, mx: 'auto' }}>
       <Stack direction="row" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h5" sx={{ flexGrow: 1 }}>
           {mine ? 'Your trips' : "Friends' trips"}
         </Typography>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={view}
+          onChange={(_, v: TripView | null) => v && setView(v)}
+          sx={{ mr: mine ? 1 : 0 }}
+        >
+          <ToggleButton value="list" aria-label="List view">
+            <Tooltip title="List">
+              <ViewListIcon fontSize="small" />
+            </Tooltip>
+          </ToggleButton>
+          <ToggleButton value="calendar" aria-label="Calendar view">
+            <Tooltip title="Calendar">
+              <CalendarMonthIcon fontSize="small" />
+            </Tooltip>
+          </ToggleButton>
+        </ToggleButtonGroup>
         {mine && (
           // Pull the actions 12px into the right padding so the kebab lines up
           // with the Trip header's overflow button (which sits at px:1.5).
@@ -379,14 +420,15 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
             "No trips have been shared with you yet. When a friend adds you to one of their trips, it'll appear here."
           )}
         </Typography>
+      ) : view === 'calendar' ? (
+        <Box>
+          {matchedCount}
+          <TripCalendar trips={filteredTrips ?? scoped} byOwner={!mine} />
+        </Box>
       ) : filteredTrips !== null ? (
         // Filter active: flat list, no folding
         <Box>
-          <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-            {filteredTrips.length === 0
-              ? 'No matching trips'
-              : `${filteredTrips.length} trip${filteredTrips.length === 1 ? '' : 's'} matched`}
-          </Typography>
+          {matchedCount}
           <Stack spacing={1.5}>
             {filteredTrips.map((trip) => (
               <TripCard key={trip.id} trip={trip} onTagClick={setFilter} />
@@ -398,7 +440,12 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
           {BUCKET_ORDER.map(({ bucket, label }) =>
             bucket === 'past' ? (
               groups.past.length > 0 ? (
-                <PastTripGroup key="past" trips={groups.past} onVisibleChange={setVisiblePastIds} onTagClick={setFilter} />
+                <PastTripGroup
+                  key="past"
+                  trips={groups.past}
+                  onVisibleChange={setVisiblePastIds}
+                  onTagClick={setFilter}
+                />
               ) : null
             ) : groups[bucket].length > 0 ? (
               <TripGroup key={bucket} label={label} trips={groups[bucket]} onTagClick={setFilter} />
@@ -412,6 +459,17 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
       )}
     </Box>
   );
+}
+
+type TripView = 'list' | 'calendar';
+const VIEW_KEY = 'aerly:trip_list_view';
+
+function loadView(): TripView {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list';
+  } catch {
+    return 'list';
+  }
 }
 
 const BUCKET_ORDER: Array<{ bucket: TripBucket; label: string }> = [
@@ -631,7 +689,15 @@ function groupTrips(trips: Trip[]): Record<TripBucket, Trip[]> {
   return out;
 }
 
-function TripGroup({ label, trips, onTagClick }: { label: string; trips: Trip[]; onTagClick?: (tag: string) => void }) {
+function TripGroup({
+  label,
+  trips,
+  onTagClick,
+}: {
+  label: string;
+  trips: Trip[];
+  onTagClick?: (tag: string) => void;
+}) {
   return (
     <Box>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
