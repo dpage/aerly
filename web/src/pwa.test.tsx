@@ -26,7 +26,12 @@ vi.mock('virtual:pwa-register/react', () => ({
   },
 }));
 
-import { useInstallPrompt, useOnlineStatus, useServiceWorkerUpdate } from './pwa';
+import {
+  UPDATE_FALLBACK_MS,
+  useInstallPrompt,
+  useOnlineStatus,
+  useServiceWorkerUpdate,
+} from './pwa';
 import { setMatchMedia } from './test/setup';
 
 const ORIGINAL_UA = navigator.userAgent;
@@ -41,49 +46,199 @@ beforeEach(() => {
 });
 
 describe('useServiceWorkerUpdate', () => {
+  let reload: ReturnType<typeof vi.fn>;
+  const origLocation = window.location;
+
+  beforeEach(() => {
+    reload = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...origLocation, reload },
+    });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+    // jsdom has no navigator.serviceWorker; drop any stand-in a test added.
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   });
 
-  it('reports an available update and activates the waiting worker on apply', () => {
+  /** A registration whose update check resolves (or rejects) on demand. */
+  function fakeRegistration(opts: { updateFails?: boolean } = {}) {
+    return {
+      update: vi.fn(() =>
+        opts.updateFails ? Promise.reject(new Error('offline')) : Promise.resolve(),
+      ),
+      unregister: vi.fn(() => Promise.resolve(true)),
+    };
+  }
+
+  function register(registration: ReturnType<typeof fakeRegistration> | undefined) {
+    act(() =>
+      mock.onRegisteredSW?.('/sw.js', registration as unknown as ServiceWorkerRegistration),
+    );
+  }
+
+  it('activates a waiting worker on the first click and reloads when it takes over', () => {
+    const container = new EventTarget();
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
     mock.needRefresh = true;
+    const registration = fakeRegistration();
     const { result } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
 
     expect(result.current.updateAvailable).toBe(true);
-
     act(() => result.current.applyUpdate());
+
+    expect(result.current.updating).toBe(true);
+    expect(mock.updateServiceWorker).toHaveBeenCalledTimes(1);
     expect(mock.updateServiceWorker).toHaveBeenCalledWith(true);
+    // A waiting worker needs no fresh update check.
+    expect(registration.update).not.toHaveBeenCalled();
+
+    // The new worker takes control: reload onto it, even on a page that had
+    // no controller at registration (pwa-register skips its reload there).
+    act(() => {
+      container.dispatchEvent(new Event('controllerchange'));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('nudges the registration to re-check when no worker is waiting yet', () => {
+  it('fetches the new worker as soon as the version poll reports a newer build', () => {
+    const registration = fakeRegistration();
+    const { rerender } = renderHook(({ newer }) => useServiceWorkerUpdate(newer), {
+      initialProps: { newer: false },
+    });
+    register(registration);
+    expect(registration.update).not.toHaveBeenCalled();
+
+    rerender({ newer: true });
+    expect(registration.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches the new worker on registration when the poll got there first', () => {
+    const registration = fakeRegistration();
+    renderHook(() => useServiceWorkerUpdate(true));
+    register(registration);
+    expect(registration.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the worker to install after one click, then activates it', () => {
     vi.useFakeTimers();
-    const registration = { update: vi.fn() } as unknown as ServiceWorkerRegistration;
-    const { result } = renderHook(() => useServiceWorkerUpdate());
+    const registration = fakeRegistration();
+    const { result, rerender } = renderHook(() => useServiceWorkerUpdate(true));
+    register(registration);
+    registration.update.mockClear();
 
-    // Registration completes: captures the registration and starts polling.
-    act(() => mock.onRegisteredSW?.('/sw.js', registration));
-
+    // The version poll opened the prompt, but no worker is waiting yet.
     expect(result.current.updateAvailable).toBe(false);
-
     act(() => result.current.applyUpdate());
+    expect(result.current.updating).toBe(true);
     expect(registration.update).toHaveBeenCalledTimes(1);
     expect(mock.updateServiceWorker).not.toHaveBeenCalled();
 
-    // The slow poll re-checks for a newer worker without a navigation.
+    // Further clicks while updating do nothing (the button is disabled too).
+    act(() => result.current.applyUpdate());
+    expect(registration.update).toHaveBeenCalledTimes(1);
+
+    // The worker finishes installing and pwa-register flips needRefresh.
+    mock.needRefresh = true;
+    rerender();
+    expect(mock.updateServiceWorker).toHaveBeenCalledTimes(1);
+    expect(mock.updateServiceWorker).toHaveBeenCalledWith(true);
+    // A later render doesn't activate it twice.
+    rerender();
+    expect(mock.updateServiceWorker).toHaveBeenCalledTimes(1);
+    expect(registration.unregister).not.toHaveBeenCalled();
+  });
+
+  it('unregisters and reloads from the network when no worker installs in time', async () => {
+    vi.useFakeTimers();
+    const registration = fakeRegistration();
+    const { result } = renderHook(() => useServiceWorkerUpdate(true));
+    register(registration);
+
+    act(() => result.current.applyUpdate());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UPDATE_FALLBACK_MS - 1);
+    });
+    expect(registration.unregister).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(mock.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it('falls back straight away when the update check fails', async () => {
+    vi.useFakeTimers();
+    const registration = fakeRegistration({ updateFails: true });
+    const { result } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
+    await act(async () => {
+      result.current.applyUpdate();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // The deadline was cancelled, so it doesn't unregister a second time.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UPDATE_FALLBACK_MS);
+    });
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reloads when unregistering fails', async () => {
+    vi.useFakeTimers();
+    const registration = fakeRegistration({ updateFails: true });
+    registration.unregister.mockRejectedValue(new Error('nope'));
+    const { result } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
+    await act(async () => {
+      result.current.applyUpdate();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending fallback on unmount', async () => {
+    vi.useFakeTimers();
+    const registration = fakeRegistration();
+    const { result, unmount } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
+    act(() => result.current.applyUpdate());
+    unmount();
+    await vi.advanceTimersByTimeAsync(UPDATE_FALLBACK_MS);
+    expect(registration.unregister).not.toHaveBeenCalled();
+  });
+
+  it('polls the registration for a newer worker on a slow interval', () => {
+    vi.useFakeTimers();
+    const registration = fakeRegistration();
+    renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
     act(() => vi.advanceTimersByTime(5 * 60 * 1000));
-    expect(registration.update).toHaveBeenCalledTimes(2);
+    expect(registration.update).toHaveBeenCalledTimes(1);
   });
 
   it('replaces the poll timer when registration happens again', () => {
     vi.useFakeTimers();
-    const first = { update: vi.fn() } as unknown as ServiceWorkerRegistration;
-    const second = { update: vi.fn() } as unknown as ServiceWorkerRegistration;
+    const first = fakeRegistration();
+    const second = fakeRegistration();
     renderHook(() => useServiceWorkerUpdate());
 
-    act(() => mock.onRegisteredSW?.('/sw.js', first));
+    register(first);
     // A second registration (HMR / remount) must clear the first poller so
     // only the latest registration is polled.
-    act(() => mock.onRegisteredSW?.('/sw.js', second));
+    register(second);
 
     act(() => vi.advanceTimersByTime(5 * 60 * 1000));
     expect(first.update).not.toHaveBeenCalled();
@@ -91,23 +246,14 @@ describe('useServiceWorkerUpdate', () => {
   });
 
   it('ignores a null registration and falls back to a reload when unsupported', () => {
-    const reload = vi.fn();
-    const orig = window.location;
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: { ...orig, reload },
-    });
-    try {
-      const { result } = renderHook(() => useServiceWorkerUpdate());
-      // A browser without service-worker support registers nothing.
-      act(() => mock.onRegisteredSW?.('/sw.js', undefined));
+    const { result } = renderHook(() => useServiceWorkerUpdate(true));
+    // A browser without service-worker support registers nothing.
+    register(undefined);
 
-      act(() => result.current.applyUpdate());
-      expect(reload).toHaveBeenCalled();
-      expect(mock.updateServiceWorker).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(window, 'location', { configurable: true, value: orig });
-    }
+    act(() => result.current.applyUpdate());
+    expect(reload).toHaveBeenCalled();
+    expect(result.current.updating).toBe(false);
+    expect(mock.updateServiceWorker).not.toHaveBeenCalled();
   });
 });
 

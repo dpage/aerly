@@ -15,19 +15,43 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 /** How often an open tab re-checks the server for a newer service worker. */
 const UPDATE_POLL_MS = 5 * 60 * 1000;
 
+/** How long Refresh waits for a new worker to install (and take over) before
+ * giving up on it, unregistering the service worker and reloading from the
+ * network instead. */
+export const UPDATE_FALLBACK_MS = 15 * 1000;
+
 export interface ServiceWorkerUpdate {
   /** True once a newer build has been fetched and is waiting to activate. */
   updateAvailable: boolean;
-  /** Activate the waiting worker and reload onto the new build. */
+  /** True from a Refresh click until the page reloads onto the new build. */
+  updating: boolean;
+  /** Activate the new build and reload onto it. When the new worker hasn't
+   * installed yet, waits for it, so one click is always enough. */
   applyUpdate: () => void;
+}
+
+/** Drop the service worker and reload, so the page comes straight from the
+ * network. The last resort when a new worker won't install or take over. */
+function reloadWithoutServiceWorker(registration: ServiceWorkerRegistration): void {
+  void registration
+    .unregister()
+    .catch(() => false)
+    .finally(() => window.location.reload());
 }
 
 /** React hook wiring vite-plugin-pwa's registration into a small, testable
  * surface. Registers the worker on mount, polls for updates on a slow
- * interval, and reports when one is ready. */
-export function useServiceWorkerUpdate(): ServiceWorkerUpdate {
+ * interval, and reports when one is ready. `newerBuildDeployed` is the
+ * /api/version poll's verdict (version.ts): when it flips to true, the hook
+ * asks the browser to fetch the new worker straight away, so it's usually
+ * installed before the user clicks Refresh. */
+export function useServiceWorkerUpdate(newerBuildDeployed = false): ServiceWorkerUpdate {
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
   const pollTimerRef = useRef<number | undefined>(undefined);
+  const fallbackTimerRef = useRef<number | undefined>(undefined);
+  const newerBuildRef = useRef(newerBuildDeployed);
+  const activatedRef = useRef(false);
+  const [updating, setUpdating] = useState(false);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
@@ -41,42 +65,71 @@ export function useServiceWorkerUpdate(): ServiceWorkerUpdate {
         pollTimerRef.current = undefined;
       }
       if (!registration) return;
+      // The version poll may have spotted a new build before registration
+      // finished; fetch its worker now rather than at the next poll.
+      if (newerBuildRef.current) void registration.update().catch(() => {});
       // Long-open tabs (a left-open phone) won't navigate, so poll the server
       // for a fresh worker the way version.ts polls /api/version.
-      pollTimerRef.current = window.setInterval(
-        () => void registration.update(),
-        UPDATE_POLL_MS,
-      );
+      pollTimerRef.current = window.setInterval(() => void registration.update(), UPDATE_POLL_MS);
     },
   });
 
-  // Stop polling when the hook unmounts.
+  // Fetch the new worker as soon as the server reports a newer build, so it
+  // has usually finished installing by the time the user clicks Refresh.
+  useEffect(() => {
+    newerBuildRef.current = newerBuildDeployed;
+    if (newerBuildDeployed) void registrationRef.current?.update().catch(() => {});
+  }, [newerBuildDeployed]);
+
+  // Stop polling, and drop any pending fallback, when the hook unmounts.
   useEffect(
     () => () => {
       if (pollTimerRef.current !== undefined) window.clearInterval(pollTimerRef.current);
+      if (fallbackTimerRef.current !== undefined) window.clearTimeout(fallbackTimerRef.current);
     },
     [],
   );
 
+  // Once Refresh has been clicked and the new worker is installed and
+  // waiting, activate it. pwa-register then posts SKIP_WAITING and reloads
+  // when the worker takes control; it skips that reload on a page that had no
+  // controller when it registered (a first visit, claimed by clientsClaim), so
+  // reload on controllerchange here as well.
+  useEffect(() => {
+    if (!updating || !needRefresh || activatedRef.current) return;
+    activatedRef.current = true;
+    navigator.serviceWorker?.addEventListener('controllerchange', () => window.location.reload(), {
+      once: true,
+    });
+    void updateServiceWorker(true);
+  }, [updating, needRefresh, updateServiceWorker]);
+
   const applyUpdate = () => {
-    if (needRefresh) {
-      // A new worker is installed and waiting: skip waiting and reload onto it.
-      void updateServiceWorker(true);
-      return;
-    }
+    if (updating) return;
     const registration = registrationRef.current;
-    if (registration) {
-      // The server reports a newer build but this worker hasn't fetched it yet.
-      // Activating an old worker would just reload the stale precache, so nudge
-      // it to check now; the prompt stays up and the next tap activates it.
-      void registration.update();
+    if (!registration) {
+      // No service worker (unsupported / blocked): fall back to a plain reload.
+      window.location.reload();
       return;
     }
-    // No service worker (unsupported / blocked): fall back to a plain reload.
-    window.location.reload();
+    setUpdating(true);
+    // Whatever happens next, never leave the user stuck: if the new build
+    // hasn't taken over by the deadline, bypass the service worker.
+    fallbackTimerRef.current = window.setTimeout(
+      () => reloadWithoutServiceWorker(registration),
+      UPDATE_FALLBACK_MS,
+    );
+    if (needRefresh) return; // already waiting: the effect above activates it
+    // The server reports a newer build but this worker hasn't fetched it yet.
+    // Ask for it; `needRefresh` flips once it installs and the effect above
+    // takes over. If the check itself fails, go straight to the fallback.
+    registration.update().catch(() => {
+      window.clearTimeout(fallbackTimerRef.current);
+      reloadWithoutServiceWorker(registration);
+    });
   };
 
-  return { updateAvailable: needRefresh, applyUpdate };
+  return { updateAvailable: needRefresh, updating, applyUpdate };
 }
 
 /** The non-standard event Chromium fires when a site meets the install

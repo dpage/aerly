@@ -67,10 +67,16 @@ export default function App() {
   // Prompt a refresh once a newer build is available. Two independent signals
   // feed the same prompt: the service worker has fetched a new bundle and is
   // waiting to activate (installed PWA / cached browser), or the server reports
-  // a newer commit than this loaded UI. Either drives the snackbar; the Refresh
-  // button activates the waiting worker (falling back to a plain reload).
-  const { updateAvailable: swUpdate, applyUpdate } = useServiceWorkerUpdate();
+  // a newer commit than this loaded UI. Either drives the snackbar. The version
+  // poll's verdict also tells the service worker to fetch the new build early,
+  // and one Refresh click waits for it to install, then activates it (falling
+  // back to a plain reload when there's no service worker).
   const versionUpdate = useUpdateAvailable(auth === 'authenticated', UI_COMMIT);
+  const {
+    updateAvailable: swUpdate,
+    updating,
+    applyUpdate,
+  } = useServiceWorkerUpdate(versionUpdate);
   const updateAvailable = swUpdate || versionUpdate;
   const online = useOnlineStatus();
 
@@ -297,8 +303,17 @@ export default function App() {
             severity="info"
             variant="filled"
             action={
-              <Button color="inherit" size="small" onClick={applyUpdate}>
-                Refresh
+              <Button
+                color="inherit"
+                size="small"
+                onClick={applyUpdate}
+                disabled={updating}
+                startIcon={updating ? <CircularProgress color="inherit" size={14} /> : undefined}
+                // MUI greys a disabled button out, which vanishes on the filled
+                // Alert; keep the white text, slightly dimmed.
+                sx={{ '&.Mui-disabled': { color: 'inherit', opacity: 0.8 } }}
+              >
+                {updating ? 'Updating…' : 'Refresh'}
               </Button>
             }
           >
