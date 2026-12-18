@@ -153,12 +153,12 @@ func TestToHotelDetailDTOCarriesKind(t *testing.T) {
 func TestToPlanPartDTOPlaces(t *testing.T) {
 	p := &store.PlanPart{ID: 1, PlanID: 2, Type: "hotel", TripID: 3,
 		StartCity: "London", StartCountry: "gb", EndCity: "Paris", EndCountry: "fr"}
-	d := ToPlanPartDTO(p, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	d := ToPlanPartDTO(p, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if d.TripID != 3 || d.StartCity != "London" || d.StartCountry != "gb" ||
 		d.EndCity != "Paris" || d.EndCountry != "fr" {
 		t.Errorf("places not copied: %+v", d)
 	}
-	b, err := json.Marshal(ToPlanPartDTO(&store.PlanPart{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil))
+	b, err := json.Marshal(ToPlanPartDTO(&store.PlanPart{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

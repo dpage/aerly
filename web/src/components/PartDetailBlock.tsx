@@ -82,6 +82,20 @@ function TypeSection({ part }: { part: PlanPart }) {
       </Section>
     );
   }
+  const pk = part.parking;
+  if (pk) {
+    return (
+      <Section title="Parking">
+        <Row label="Car park" value={pk.car_park || null} />
+        <Row label="Operator" value={pk.operator || null} />
+        <Row label="Service" value={pk.service || null} />
+        <Row label="Terminal" value={pk.terminal || null} />
+        <Row label="Level / bay" value={pk.bay || null} />
+        <Row label="Entry code" value={pk.entry_code || null} />
+        <Row label="Registration" value={pk.registration || null} />
+      </Section>
+    );
+  }
   const t = part.train;
   if (t) {
     return (

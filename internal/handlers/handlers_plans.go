@@ -59,6 +59,7 @@ type planPartReq struct {
 	Event     *eventDetailReq     `json:"event"`
 
 	VehicleHire *vehicleHireDetailReq `json:"vehicle_hire"`
+	Parking     *parkingDetailReq     `json:"parking"`
 }
 
 type flightDetailReq struct {
@@ -148,6 +149,19 @@ type vehicleHireDetailReq struct {
 	DepositCurrency string   `json:"deposit_currency"`
 }
 
+// parkingDetailReq mirrors api.ParkingDetailDTO for a create request. It must
+// carry every DTO field: decode() refuses unknown fields, and the ingest
+// confirm path posts a proposed part's DTO straight back here.
+type parkingDetailReq struct {
+	CarPark      string `json:"car_park"`
+	Operator     string `json:"operator"`
+	Terminal     string `json:"terminal"`
+	Bay          string `json:"bay"`
+	EntryCode    string `json:"entry_code"`
+	Service      string `json:"service"`
+	Registration string `json:"registration"`
+}
+
 type createPlanReq struct {
 	Type            string             `json:"type"`
 	Title           string             `json:"title"`
@@ -235,6 +249,10 @@ type updatePlanPartReq struct {
 	// only to a part of the matching type. A nil field within it leaves that
 	// column unchanged.
 	VehicleHire *vehicleHireEditReq `json:"vehicle_hire,omitempty"`
+
+	// Parking carries an edit to the car park satellite, applied only to a
+	// parking part. A nil field within it leaves that column unchanged.
+	Parking *parkingEditReq `json:"parking,omitempty"`
 }
 
 // iceCreamEditReq is the editable subset of an ice-cream stop. A nil field
@@ -301,6 +319,18 @@ type vehicleHireEditReq struct {
 	DepositCurrency *string  `json:"deposit_currency,omitempty"`
 }
 
+// parkingEditReq is the editable subset of a parking satellite. A nil field
+// leaves that column unchanged.
+type parkingEditReq struct {
+	CarPark      *string `json:"car_park,omitempty"`
+	Operator     *string `json:"operator,omitempty"`
+	Terminal     *string `json:"terminal,omitempty"`
+	Bay          *string `json:"bay,omitempty"`
+	EntryCode    *string `json:"entry_code,omitempty"`
+	Service      *string `json:"service,omitempty"`
+	Registration *string `json:"registration,omitempty"`
+}
+
 // flightEditReq is the editable subset of a flight's route. A nil field leaves
 // it unchanged. The ident is the flight's identity (changing it re-resolves);
 // the IATAs are the manual route, applied only when the flight is unresolved.
@@ -325,7 +355,7 @@ type planUserIDReq struct {
 var validPlanTypes = map[string]bool{
 	"flight": true, "train": true, "hotel": true,
 	"ground": true, "dining": true, "excursion": true, "ice_cream": true,
-	"meeting": true, "event": true, "vehicle_hire": true,
+	"meeting": true, "event": true, "vehicle_hire": true, "parking": true,
 }
 
 func (a *API) createPlan(w http.ResponseWriter, r *http.Request) {
@@ -1094,6 +1124,18 @@ func (a *API) applyPartDetailEdit(ctx context.Context, id int64, partType string
 				TicketCount: clampNonNegative(in.Excursion.TicketCount),
 			})
 		}
+	case "parking":
+		if in.Parking != nil {
+			return a.Store.UpdateParkingDetail(ctx, id, store.ParkingDetailUpdate{
+				CarPark:      in.Parking.CarPark,
+				Operator:     in.Parking.Operator,
+				Terminal:     in.Parking.Terminal,
+				Bay:          in.Parking.Bay,
+				EntryCode:    in.Parking.EntryCode,
+				Service:      in.Parking.Service,
+				Registration: in.Parking.Registration,
+			})
+		}
 	}
 	return nil
 }
@@ -1527,6 +1569,18 @@ func toCreatePartPayload(planType string, p planPartReq) store.CreatePlanPartPay
 				DepositCurrency: p.VehicleHire.DepositCurrency,
 			}
 		}
+	case "parking":
+		if p.Parking != nil {
+			out.Parking = &store.ParkingDetail{
+				CarPark:      p.Parking.CarPark,
+				Operator:     p.Parking.Operator,
+				Terminal:     p.Parking.Terminal,
+				Bay:          p.Parking.Bay,
+				EntryCode:    p.Parking.EntryCode,
+				Service:      p.Parking.Service,
+				Registration: p.Parking.Registration,
+			}
+		}
 	}
 	return out
 }
@@ -1837,6 +1891,8 @@ func (a *API) partDTOWithPositions(ctx context.Context, p *store.PlanPart, tripF
 		d.Event, err = a.Store.EventDetailFor(ctx, p.ID)
 	case "vehicle_hire":
 		d.VehicleHire, err = a.Store.VehicleHireDetailFor(ctx, p.ID)
+	case "parking":
+		d.Parking, err = a.Store.ParkingDetailFor(ctx, p.ID)
 	}
 	if err != nil {
 		return api.PlanPartDTO{}, err
@@ -1847,7 +1903,7 @@ func (a *API) partDTOWithPositions(ctx context.Context, p *store.PlanPart, tripF
 // partDTOFromDetail builds a part's DTO from its already-loaded satellite, so
 // a caller holding many parts can load their satellites in one batch.
 func partDTOFromDetail(p *store.PlanPart, d store.PartDetail, tripFlights []*store.PlanPart, latest *store.Position, track []*store.Position) api.PlanPartDTO {
-	dto := api.ToPlanPartDTO(p, d.Flight, d.Hotel, d.Train, d.Ground, d.Dining, d.Excursion, d.IceCream, d.Meeting, d.Event, d.VehicleHire, latest, track)
+	dto := api.ToPlanPartDTO(p, d.Flight, d.Hotel, d.Train, d.Ground, d.Dining, d.Excursion, d.IceCream, d.Meeting, d.Event, d.VehicleHire, d.Parking, latest, track)
 	if p.Type == "hotel" && dto.Hotel != nil {
 		applyHotelSmartTimes(p, d.Hotel, tripFlights, dto.Hotel)
 		// Order the timeline/map by the smart check-in (after the inbound

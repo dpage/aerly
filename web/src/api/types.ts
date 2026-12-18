@@ -245,6 +245,7 @@ export type PlanType =
   | 'hotel'
   | 'ground'
   | 'vehicle_hire'
+  | 'parking'
   | 'dining'
   | 'excursion'
   | 'ice_cream'
@@ -443,6 +444,21 @@ export interface VehicleHireDetail {
   deposit_currency?: string;
 }
 
+/** Detail for a parking booking. A short stay is a single entry; a long stay
+ * bands into a Park row and a Collect row like a hotel stay. */
+export interface ParkingDetail {
+  car_park: string;
+  operator: string;
+  terminal: string;
+  /** Level, zone or bay, as the booking gives it. */
+  bay: string;
+  /** Barrier entry code or PIN. */
+  entry_code: string;
+  /** 'Self-park', 'Meet and greet', 'Valet', or '' when unstated. */
+  service: string;
+  registration: string;
+}
+
 export interface DiningDetail {
   party_size?: number;
   reservation_name: string;
@@ -538,6 +554,7 @@ export interface PlanPart {
   train?: TrainDetail;
   ground?: GroundDetail;
   vehicle_hire?: VehicleHireDetail;
+  parking?: ParkingDetail;
   dining?: DiningDetail;
   excursion?: ExcursionDetail;
   ice_cream?: IceCreamDetail;
@@ -836,6 +853,7 @@ export interface PlanPartInput {
   train?: Partial<TrainDetail>;
   ground?: Partial<GroundDetail>;
   vehicle_hire?: Partial<VehicleHireDetail>;
+  parking?: Partial<ParkingDetail>;
   dining?: Partial<DiningDetail>;
   excursion?: Partial<ExcursionDetail>;
   ice_cream?: Partial<IceCreamDetail>;
@@ -867,6 +885,7 @@ export interface UpdatePlanPartInput {
   train?: Partial<TrainDetail>;
   ground?: Partial<GroundDetail>;
   vehicle_hire?: Partial<VehicleHireDetail>;
+  parking?: Partial<ParkingDetail>;
   dining?: Partial<DiningDetail>;
   excursion?: Partial<ExcursionDetail>;
   ice_cream?: Partial<IceCreamDetail>;

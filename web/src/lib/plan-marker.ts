@@ -27,6 +27,9 @@ const GROUND =
 // distinct from GROUND's plain car/van silhouette above.
 const VEHICLE_HIRE =
   '<path d="M16.39 9H7.61c-.43 0-.81.28-.95.68l-1.66 5v6.81c0 .29.23.51.5.51h1c.28 0 .5-.22.5-.5V20h10v1.5c0 .28.22.5.5.5h1c.28 0 .5-.22.5-.5v-6.81l-1.66-5c-.14-.41-.52-.69-.95-.69m-8.61 9c-.68 0-1.22-.54-1.22-1.22s.54-1.22 1.22-1.22S9 16.11 9 16.78 8.46 18 7.78 18m8.44 0c-.67 0-1.22-.54-1.22-1.22s.54-1.22 1.22-1.22 1.22.54 1.22 1.22S16.9 18 16.22 18m-9.93-4 1.33-4h8.78l1.33 4zm4.54-11C10.41 1.83 9.3 1 8 1 6.34 1 5 2.34 5 4c0 1.65 1.34 3 3 3 1.3 0 2.41-.84 2.83-2H16v2h2V5h1V3zM8 5c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1"/>';
+// Parking: MUI's LocalParking glyph, the road-sign P.
+const PARKING =
+  '<path d="M13 3H6v18h4v-6h3c3.31 0 6-2.69 6-6s-2.69-6-6-6m.2 8H10V7h3.2c1.1 0 2 .9 2 2s-.9 2-2 2"/>';
 const DINING =
   '<path d="M8.1 13.34l2.83-2.83L3.91 3.5c-1.56 1.56-1.56 4.09 0 5.66l4.19 4.18zm6.78-1.81c1.53.71 3.68.21 5.27-1.38 1.91-1.91 2.28-4.65.81-6.12-1.46-1.46-4.2-1.1-6.12.81-1.59 1.59-2.09 3.74-1.38 5.27L3.7 19.87l1.41 1.41L12 14.41l6.88 6.88 1.41-1.41L13.41 13l1.47-1.47z"/>';
 const EXCURSION = '<path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/>';
@@ -46,6 +49,7 @@ const TYPE_STYLE: Record<PlanType, TypeStyle> = {
   hotel: { color: '#b45309', glyph: HOTEL },
   ground: { color: '#0f766e', glyph: GROUND },
   vehicle_hire: { color: '#475569', glyph: VEHICLE_HIRE },
+  parking: { color: '#1d4ed8', glyph: PARKING },
   dining: { color: '#be123c', glyph: DINING },
   excursion: { color: '#15803d', glyph: EXCURSION },
   ice_cream: { color: '#db2777', glyph: ICE_CREAM },

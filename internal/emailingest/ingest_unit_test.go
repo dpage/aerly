@@ -16,6 +16,7 @@ func TestPlanTypeLabel_AllTypes(t *testing.T) {
 		"train":        "Train",
 		"ground":       "Ground transport",
 		"vehicle_hire": "Car hire",
+		"parking":      "Parking",
 		"dining":       "Dining",
 		"excursion":    "Excursion",
 		"meeting":      "Meeting",

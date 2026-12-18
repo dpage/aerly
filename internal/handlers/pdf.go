@@ -533,7 +533,7 @@ func oneLine(s string) string {
 // route or duplicated From/To addresses.
 func singleLocation(planType string, pt *api.PlanPartDTO) bool {
 	switch planType {
-	case "hotel", "dining", "excursion":
+	case "hotel", "dining", "excursion", "parking":
 		return true
 	}
 	sameLabel := pt.EndLabel == "" || pt.EndLabel == pt.StartLabel

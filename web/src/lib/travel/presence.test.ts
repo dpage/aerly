@@ -10,6 +10,8 @@ import {
   travelPart,
   travelResponse,
 } from '../../test/travel-fixtures';
+import { countryName } from './countries';
+import { headline } from './figures';
 import { prepare } from './prepare';
 import {
   SCHENGEN,
@@ -557,5 +559,80 @@ describe('CSV', () => {
     expect(csvFilename({ countries: [], unknownDays: 0, inferredDays: 0, rows: [] }, ALL)).toBe(
       'aerly-days-per-country-all.csv',
     );
+  });
+});
+
+describe('parking', () => {
+  // A week in a London airport car park whilst flying to Paris and back, on a
+  // trip whose country is France. The car is parked the evening before the
+  // flight out and collected the morning after the flight home.
+  function parkedTrip() {
+    return prepare(
+      travelResponse(
+        [
+          travelPart({
+            type: 'parking',
+            start: '2025-05-01T20:00',
+            end: '2025-05-09T09:00',
+            from: LONDON,
+          }),
+          travelPart({
+            start: '2025-05-02T08:00',
+            end: '2025-05-02T10:00',
+            from: LONDON,
+            to: PARIS,
+          }),
+          travelPart({
+            type: 'hotel',
+            start: '2025-05-02T15:00',
+            end: '2025-05-08T11:00',
+            from: PARIS,
+          }),
+          travelPart({
+            start: '2025-05-08T20:00',
+            end: '2025-05-08T21:00',
+            from: PARIS,
+            to: LONDON,
+          }),
+        ],
+        [{ id: 1, name: 'Test Trip', country_code: 'FR' }],
+      ),
+    );
+  }
+
+  it('never places you anywhere, nor stretches the trip', () => {
+    const p = parkedTrip();
+    expect(p.parts.map((tp) => tp.type)).not.toContain('parking');
+    const days = daysPerCountry(p.trips, ALL);
+    // Only the days the flights leave and land put you in the UK; without the
+    // exclusion the car park would put all nine days there.
+    expect(days.countries).toEqual([
+      { code: 'fr', name: countryName('fr'), days: 7 },
+      { code: 'gb', name: countryName('gb'), days: 2 },
+    ]);
+    expect(days.unknownDays).toBe(0);
+    const h = headline(p.trips, ALL);
+    expect(h.nights).toBe(6);
+    expect(h.days).toBe(7);
+    expect(h.cities).toBe(1);
+    expect(h.countries).toBe(1);
+  });
+
+  it('does not fall back to the trip country for a parking-only trip', () => {
+    const p = prepare(
+      travelResponse(
+        [
+          travelPart({
+            type: 'parking',
+            start: '2025-06-01T08:00',
+            end: '2025-06-03T08:00',
+            from: null,
+          }),
+        ],
+        [{ id: 1, name: 'Test Trip', country_code: 'FR' }],
+      ),
+    );
+    expect(p.trips).toEqual([]);
+    expect(daysPerCountry(p.trips, ALL).countries).toEqual([]);
   });
 });

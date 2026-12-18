@@ -19,7 +19,7 @@ import (
 type Plan struct {
 	ID              int64
 	TripID          int64
-	Type            string // flight|train|hotel|ground|vehicle_hire|dining|excursion|ice_cream|meeting|event
+	Type            string // flight|train|hotel|ground|vehicle_hire|parking|dining|excursion|ice_cream|meeting|event
 	Title           string
 	ConfirmationRef string
 	TicketNumber    string // e-ticket / ticket number, when known (issue #22)
@@ -243,6 +243,21 @@ type VehicleHireDetail struct {
 	DepositCurrency string
 }
 
+// ParkingDetail is the parking satellite: a booked car park. The part's
+// start is when the car is left and its end when it is collected; the start
+// address and coordinates are the car park itself. Every field is free text,
+// with "" meaning not stated.
+type ParkingDetail struct {
+	PlanPartID   int64
+	CarPark      string // e.g. "Long Stay 2"
+	Operator     string
+	Terminal     string
+	Bay          string // level, zone or bay
+	EntryCode    string // entry code or PIN
+	Service      string // "Self-park" | "Meet and greet" | "Valet" | ""
+	Registration string // the vehicle registration booked in
+}
+
 // CreatePlanPayload bundles a plan plus its parts and per-type details for an
 // atomic insert. The detail slices are written according to Type.
 type CreatePlanPayload struct {
@@ -302,6 +317,7 @@ type CreatePlanPartPayload struct {
 	Meeting     *MeetingDetail
 	Event       *EventDetail
 	VehicleHire *VehicleHireDetail
+	Parking     *ParkingDetail
 }
 
 // UpdatePlanPayload carries the optionally-set fields of a plan edit. A nil
@@ -675,6 +691,18 @@ func insertDetailTx(ctx context.Context, tx pgx.Tx, partID int64, planType strin
 			partID, d.Category, d.Vehicle, d.Transmission, d.FuelPolicy, d.Mileage,
 			d.ExcessAmount, d.ExcessCurrency, d.DepositAmount, d.DepositCurrency)
 		return err
+	case "parking":
+		d := in.Parking
+		if d == nil {
+			d = &ParkingDetail{}
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO parking_details (plan_part_id, car_park, operator, terminal,
+				bay, entry_code, service, registration)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+			partID, d.CarPark, d.Operator, d.Terminal, d.Bay, d.EntryCode,
+			d.Service, d.Registration)
+		return err
 	default:
 		return errors.New("unknown plan type: " + planType)
 	}
@@ -738,13 +766,15 @@ type TripPartDwell struct {
 // transfers at either end — rather than from a freeform name. Ordered
 // chronologically (earliest part first, id as a deterministic tie-break) so the
 // derivation can treat the first plotted endpoint as the trip's origin and
-// break weight ties toward the earliest part.
+// break weight ties toward the earliest part. Parking is left out: a car left
+// at the home airport for a fortnight says nothing about where the trip went.
 func (s *Store) TripPartDwells(ctx context.Context, tripID int64) ([]TripPartDwell, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT part.starts_at, part.ends_at, part.start_lat, part.start_lon, part.end_lat, part.end_lon
 		   FROM plan_parts part
 		   JOIN plans pl ON pl.id = part.plan_id
 		  WHERE pl.trip_id = $1 AND part.dismissed_at IS NULL
+		    AND pl.type <> 'parking'
 		  ORDER BY part.starts_at NULLS LAST, part.id`, tripID)
 	if err != nil {
 		return nil, err
@@ -1872,6 +1902,64 @@ func (s *Store) UpdateVehicleHireDetail(ctx context.Context, partID int64, up Ve
 			deposit_currency = COALESCE($10, vehicle_hire_details.deposit_currency)`,
 		partID, up.Category, up.Vehicle, up.Transmission, up.FuelPolicy, up.Mileage,
 		up.ExcessAmount, up.ExcessCurrency, up.DepositAmount, up.DepositCurrency)
+	return err
+}
+
+// ParkingDetailFor loads the parking satellite for a part, or (nil, nil).
+func (s *Store) ParkingDetailFor(ctx context.Context, partID int64) (*ParkingDetail, error) {
+	var d ParkingDetail
+	err := scanParkingDetail(s.pool.QueryRow(ctx,
+		`SELECT `+parkingDetailCols+` FROM parking_details WHERE plan_part_id = $1`, partID), &d)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // genuine "no satellite"
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+const parkingDetailCols = `plan_part_id, car_park, operator, terminal, bay, entry_code, service, registration`
+
+func scanParkingDetail(row pgx.Row, d *ParkingDetail) error {
+	if err := row.Scan(&d.PlanPartID, &d.CarPark, &d.Operator, &d.Terminal, &d.Bay,
+		&d.EntryCode, &d.Service, &d.Registration); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ParkingDetailUpdate carries the editable parking fields; a nil pointer
+// leaves that field unchanged (the COALESCE idiom shared with the other
+// updaters).
+type ParkingDetailUpdate struct {
+	CarPark      *string
+	Operator     *string
+	Terminal     *string
+	Bay          *string
+	EntryCode    *string
+	Service      *string
+	Registration *string
+}
+
+// UpdateParkingDetail writes a parking detail edit, upserting the satellite
+// row so a part predating its detail still takes the edit.
+func (s *Store) UpdateParkingDetail(ctx context.Context, partID int64, up ParkingDetailUpdate) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO parking_details (plan_part_id, car_park, operator, terminal, bay,
+			entry_code, service, registration)
+		VALUES ($1, COALESCE($2, ''), COALESCE($3, ''), COALESCE($4, ''), COALESCE($5, ''),
+			COALESCE($6, ''), COALESCE($7, ''), COALESCE($8, ''))
+		ON CONFLICT (plan_part_id) DO UPDATE SET
+			car_park     = COALESCE($2, parking_details.car_park),
+			operator     = COALESCE($3, parking_details.operator),
+			terminal     = COALESCE($4, parking_details.terminal),
+			bay          = COALESCE($5, parking_details.bay),
+			entry_code   = COALESCE($6, parking_details.entry_code),
+			service      = COALESCE($7, parking_details.service),
+			registration = COALESCE($8, parking_details.registration)`,
+		partID, up.CarPark, up.Operator, up.Terminal, up.Bay, up.EntryCode,
+		up.Service, up.Registration)
 	return err
 }
 

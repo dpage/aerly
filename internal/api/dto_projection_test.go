@@ -25,7 +25,7 @@ func TestToPlanPartDTO_FlightNoReadTimeAirportZoneAndEffectiveAt(t *testing.T) {
 		Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK",
 		ScheduledOut: out, ScheduledIn: in, EstimatedOut: &est,
 	}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	if dto.StartTZ != "" || dto.EndTZ != "" {
 		t.Errorf("zones = %q/%q, want none at read time", dto.StartTZ, dto.EndTZ)
@@ -52,7 +52,7 @@ func TestToPlanPartDTO_StoredTZNotOverwritten(t *testing.T) {
 		StartTZSource: "inferred", EndTZSource: "unknown",
 	}
 	flight := &store.FlightDetail{Ident: "X", OriginIATA: "LHR", DestIATA: "JFK"}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.StartTZ != "Asia/Tokyo" || dto.EndTZ != "Asia/Singapore" {
 		t.Errorf("stored TZs overwritten: start=%q end=%q", dto.StartTZ, dto.EndTZ)
 	}
@@ -67,26 +67,26 @@ func TestToPlanPartDTO_NonFlightTypesSelectTheRightDetail(t *testing.T) {
 		return &store.PlanPart{Type: typ, StartsAt: now}
 	}
 
-	if d := ToPlanPartDTO(base("hotel"), nil, &store.HotelDetail{PropertyName: "H"}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); d.Hotel == nil || d.Hotel.PropertyName != "H" {
+	if d := ToPlanPartDTO(base("hotel"), nil, &store.HotelDetail{PropertyName: "H"}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); d.Hotel == nil || d.Hotel.PropertyName != "H" {
 		t.Error("hotel detail not projected")
 	}
-	if d := ToPlanPartDTO(base("train"), nil, nil, &store.TrainDetail{Operator: "Eurostar"}, nil, nil, nil, nil, nil, nil, nil, nil, nil); d.Train == nil || d.Train.Operator != "Eurostar" {
+	if d := ToPlanPartDTO(base("train"), nil, nil, &store.TrainDetail{Operator: "Eurostar"}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); d.Train == nil || d.Train.Operator != "Eurostar" {
 		t.Error("train detail not projected")
 	}
-	if d := ToPlanPartDTO(base("ground"), nil, nil, nil, &store.GroundDetail{Provider: "Uber"}, nil, nil, nil, nil, nil, nil, nil, nil); d.Ground == nil || d.Ground.Provider != "Uber" {
+	if d := ToPlanPartDTO(base("ground"), nil, nil, nil, &store.GroundDetail{Provider: "Uber"}, nil, nil, nil, nil, nil, nil, nil, nil, nil); d.Ground == nil || d.Ground.Provider != "Uber" {
 		t.Error("ground detail not projected")
 	}
-	if d := ToPlanPartDTO(base("dining"), nil, nil, nil, nil, &store.DiningDetail{ReservationName: "R"}, nil, nil, nil, nil, nil, nil, nil); d.Dining == nil || d.Dining.ReservationName != "R" {
+	if d := ToPlanPartDTO(base("dining"), nil, nil, nil, nil, &store.DiningDetail{ReservationName: "R"}, nil, nil, nil, nil, nil, nil, nil, nil); d.Dining == nil || d.Dining.ReservationName != "R" {
 		t.Error("dining detail not projected")
 	}
-	if d := ToPlanPartDTO(base("excursion"), nil, nil, nil, nil, nil, &store.ExcursionDetail{Provider: "Tour"}, nil, nil, nil, nil, nil, nil); d.Excursion == nil || d.Excursion.Provider != "Tour" {
+	if d := ToPlanPartDTO(base("excursion"), nil, nil, nil, nil, nil, &store.ExcursionDetail{Provider: "Tour"}, nil, nil, nil, nil, nil, nil, nil); d.Excursion == nil || d.Excursion.Provider != "Tour" {
 		t.Error("excursion detail not projected")
 	}
-	if d := ToPlanPartDTO(base("ice_cream"), nil, nil, nil, nil, nil, nil, &store.IceCreamDetail{Rating: 5, WhatOrdered: "Pistachio"}, nil, nil, nil, nil, nil); d.IceCream == nil || d.IceCream.Rating != 5 || d.IceCream.WhatOrdered != "Pistachio" {
+	if d := ToPlanPartDTO(base("ice_cream"), nil, nil, nil, nil, nil, nil, &store.IceCreamDetail{Rating: 5, WhatOrdered: "Pistachio"}, nil, nil, nil, nil, nil, nil); d.IceCream == nil || d.IceCream.Rating != 5 || d.IceCream.WhatOrdered != "Pistachio" {
 		t.Error("ice_cream detail not projected")
 	}
 	// Non-flight effective_at is just StartsAt.
-	d := ToPlanPartDTO(base("dining"), nil, nil, nil, nil, &store.DiningDetail{}, nil, nil, nil, nil, nil, nil, nil)
+	d := ToPlanPartDTO(base("dining"), nil, nil, nil, nil, &store.DiningDetail{}, nil, nil, nil, nil, nil, nil, nil, nil)
 	if !d.EffectiveAt.Equal(now) {
 		t.Errorf("non-flight effective_at = %v, want StartsAt %v", d.EffectiveAt, now)
 	}
@@ -196,7 +196,7 @@ func TestToPlanPartDTO_FlightZonelessEndsKeepStoredSource(t *testing.T) {
 		StartTZSource: "floating", EndTZSource: "unknown",
 	}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK"}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.StartTZ != "" || dto.StartTZSource != "floating" {
 		t.Errorf("start = %q/%q, want no zone, floating", dto.StartTZ, dto.StartTZSource)
 	}
@@ -219,7 +219,7 @@ func TestPlanPartTimeBlocks_FlightWithLateDeparture(t *testing.T) {
 		Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK",
 		ScheduledOut: out, ScheduledIn: in, EstimatedOut: &est,
 	}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	lhr, _ := airports.LookupCity("LHR")
 	jfk, _ := airports.LookupCity("JFK")
@@ -248,7 +248,7 @@ func TestPlanPartTimeBlocks_DepartureOnlyFlightOmitsArrival(t *testing.T) {
 	out := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	part := &store.PlanPart{ID: 1, PlanID: 2, Type: "flight", StartsAt: out}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK", ScheduledOut: out}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.Flight.Arrival != nil || dto.End != nil {
 		t.Errorf("arrival/end = %+v / %+v, want nil", dto.Flight.Arrival, dto.End)
 	}
@@ -275,7 +275,7 @@ func TestPlanPartTimeBlocks_FloatingFlightEndHasNoZone(t *testing.T) {
 	out := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	part := &store.PlanPart{Type: "flight", StartsAt: out, StartTZSource: "floating"}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK", ScheduledOut: out}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.Start.TZ != "" || dto.Start.Place != "" || dto.Start.TZSource != "floating" {
 		t.Errorf("start = %+v, want no zone or place and floating source", dto.Start)
 	}
@@ -297,7 +297,7 @@ func TestPlanPartTimeBlocks_FloatingFlightProviderTimesKeepZone(t *testing.T) {
 	part := &store.PlanPart{Type: "flight", StartsAt: out, EndsAt: &in, StartTZSource: "floating", EndTZSource: "floating"}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK",
 		ScheduledOut: out, ScheduledIn: in, EstimatedOut: &estOut, ActualIn: &actIn}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	lhr, _ := airports.LookupCity("LHR")
 	jfk, _ := airports.LookupCity("JFK")
 	if dto.Start.Kind != "estimated" || dto.Start.TZ != "Europe/London" || dto.Start.Place != lhr ||
@@ -317,7 +317,7 @@ func TestPlanPartTimeBlocks_FloatingFlightProviderTimesKeepZone(t *testing.T) {
 	// arrival: a floating departure has no delay to move it by, because its
 	// digits are not an instant, so that end is digits again and gets no zone.
 	flight.ActualIn = nil
-	dto = ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto = ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.End == nil || dto.End.Kind != "scheduled" || dto.End.TZ != "" || dto.End.Place != "" || !dto.End.At.Equal(in) {
 		t.Errorf("end = %+v, want the timetable, no zone or place", dto.End)
 	}
@@ -339,7 +339,7 @@ func TestPlanPartTimeBlocks_FloatingFlightOffTableProviderTimeUnknown(t *testing
 	part := &store.PlanPart{Type: "flight", StartsAt: out, EndsAt: &in, StartTZSource: "floating", EndTZSource: "floating"}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "ZZZ", DestIATA: "ZZY",
 		ScheduledOut: out, ScheduledIn: in, EstimatedOut: &estOut}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.Start.Kind != "estimated" || dto.Start.TZ != "" || dto.Start.Place != "" || dto.Start.TZSource != "unknown" {
 		t.Errorf("start = %+v, want the estimate with no zone, unknown", dto.Start)
 	}
@@ -353,7 +353,7 @@ func TestPlanPartTimeBlocks_FlightEndWithStoredZoneNamesAirport(t *testing.T) {
 	out := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	part := &store.PlanPart{Type: "flight", StartsAt: out, StartTZ: "Europe/London", StartTZSource: "confirmed"}
 	flight := &store.FlightDetail{Ident: "XX100", OriginIATA: "LHR", DestIATA: "JFK", ScheduledOut: out}
-	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, flight, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	lhr, _ := airports.LookupCity("LHR")
 	if dto.Start.TZ != "Europe/London" || dto.Start.TZSource != "confirmed" || dto.Start.Place != lhr {
 		t.Errorf("start = %+v, want airport zone, confirmed, %q", dto.Start, lhr)
@@ -368,7 +368,7 @@ func TestPlanPartTimeBlocks_Hotel(t *testing.T) {
 		StartTZ: "Europe/Paris", StartTZSource: "confirmed",
 		EndTZ: "Europe/Paris", EndTZSource: "inferred",
 	}
-	dto := ToPlanPartDTO(part, nil, &store.HotelDetail{PropertyName: "Test Hotel"}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, nil, &store.HotelDetail{PropertyName: "Test Hotel"}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	want := TimeBlockDTO{At: in, TZ: "Europe/Paris", TZSource: "confirmed", Place: "Paris", Kind: "scheduled"}
 	if !sameBlock(dto.Start, want) {
 		t.Errorf("start = %+v, want %+v", dto.Start, want)
@@ -385,7 +385,7 @@ func TestPlanPartTimeBlocks_Hotel(t *testing.T) {
 func TestPlanPartTimeBlocks_FloatingPartHasNoZoneOrPlace(t *testing.T) {
 	at := time.Date(2026, 6, 1, 19, 0, 0, 0, time.UTC)
 	part := &store.PlanPart{Type: "dining", StartsAt: at, StartTZSource: "floating"}
-	dto := ToPlanPartDTO(part, nil, nil, nil, nil, &store.DiningDetail{}, nil, nil, nil, nil, nil, nil, nil)
+	dto := ToPlanPartDTO(part, nil, nil, nil, nil, &store.DiningDetail{}, nil, nil, nil, nil, nil, nil, nil, nil)
 	if dto.Start.TZ != "" || dto.Start.Place != "" || dto.Start.TZSource != "floating" {
 		t.Errorf("floating start = %+v", dto.Start)
 	}

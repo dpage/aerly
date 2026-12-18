@@ -51,6 +51,8 @@ func PlanReminderLabel(planType, title, ident string) string {
 		return "your event"
 	case "vehicle_hire":
 		return "your car hire"
+	case "parking":
+		return "your parking"
 	default:
 		return "your plan"
 	}

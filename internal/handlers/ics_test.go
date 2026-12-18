@@ -18,6 +18,7 @@ import (
 func TestTitleCaseType(t *testing.T) {
 	cases := map[string]string{
 		"vehicle_hire": "Car hire",
+		"parking":      "Parking",
 		"flight":       "Flight",
 		"hotel":        "Accommodation",
 		"ground":       "Ground",

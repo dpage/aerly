@@ -42,6 +42,7 @@ type ConfirmPartInput struct {
 	Meeting     *store.MeetingDetail
 	Event       *store.EventDetail
 	VehicleHire *store.VehicleHireDetail
+	Parking     *store.ParkingDetail
 }
 
 // ConfirmPlanInput is one confirmed/edited proposal. It mirrors the FE
@@ -165,6 +166,7 @@ func Commit(ctx context.Context, deps Deps, tripID, createdBy int64, plans []Con
 				Meeting:       p.Meeting,
 				Event:         p.Event,
 				VehicleHire:   p.VehicleHire,
+				Parking:       p.Parking,
 			}
 			// Link the new part to the part it supersedes (rebooking). The
 			// supersession is a plan-level field in the contract; it applies to

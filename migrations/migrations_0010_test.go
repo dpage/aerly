@@ -84,6 +84,9 @@ func TestMigration0010UpDown(t *testing.T) {
 
 	// Down then up again — exercises the reverse, and that the FK is restored.
 	// A correct rollback chain unwinds the later migrations first:
+	//   - 0062 created parking_details with an FK to plan_parts, so it must
+	//     be dropped before 0010 can drop plan_parts (and before 0051's down
+	//     narrows the type constraint);
 	//   - 0051 created vehicle_hire_details with an FK to plan_parts, so it
 	//     must be dropped before 0010 can drop plan_parts;
 	//   - 0046 created meeting_details/event_details with FKs to plan_parts, so
@@ -116,6 +119,7 @@ func TestMigration0010UpDown(t *testing.T) {
 	//     dropped before 0010 can drop plan_parts;
 	//   - 0013 (applied by NewPool) dropped the legacy flights tables, so its
 	//     down must run before 0010-down's positions→flights FK restore.
+	_, down0062 := readUpDown(t, "0062_parking")
 	_, down0060 := readUpDown(t, "0060_trip_no_checked_bags")
 	_, down0057 := readUpDown(t, "0057_plan_links")
 	_, down0054 := readUpDown(t, "0054_departure_summary")
@@ -132,6 +136,9 @@ func TestMigration0010UpDown(t *testing.T) {
 	_, down0020 := readUpDown(t, "0020_flight_alerts")
 	up0013, down0013 := readUpDown(t, "0013_drop_legacy_flights")
 	up, down := readUpDown(t, "0010_trip_core")
+	if _, err := pool.Exec(ctx, down0062); err != nil {
+		t.Fatalf("apply 0062 down: %v", err)
+	}
 	if _, err := pool.Exec(ctx, down0060); err != nil {
 		t.Fatalf("apply 0060 down: %v", err)
 	}

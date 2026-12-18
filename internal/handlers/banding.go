@@ -35,6 +35,7 @@ type bandEdgeLabels struct{ First, Last string }
 var bandedTypes = map[string]bandEdgeLabels{
 	"hotel":        {"Check-in", "Check-out"},
 	"vehicle_hire": {"Pickup", "Return"},
+	"parking":      {"Park", "Collect"},
 }
 
 // bandLabelsFor returns a plan type's edge labels, and whether the type bands

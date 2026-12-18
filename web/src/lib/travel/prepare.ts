@@ -26,6 +26,10 @@ import { addDays, dateRange } from './dates';
  *   trip's first journey left from (or, if that is unknown, where the last
  *   journey with a known end arrived).
  *
+ * - Parking places you nowhere and is left out altogether: a week in an
+ *   airport long-stay car park is the week you were away, not a week at home,
+ *   and a car parked the night before a flight does not start the trip early.
+ *
  * Every date is the local date at that end of the part, in its own zone. */
 
 /** The ways of getting around, in display order. */
@@ -238,7 +242,7 @@ export function prepare(resp: TravelHistoryResponse): Prepared {
   const cancelled: Prepared['cancelled'] = [];
   const parts: TravelPart[] = [];
   for (const p of resp.parts) {
-    if (p.dismissed_at) continue;
+    if (p.dismissed_at || p.type === 'parking') continue;
     const tp = toTravelPart(p);
     if (isCancelled(p)) {
       cancelled.push({ date: tp.startDate, tripId: tp.tripId });

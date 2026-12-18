@@ -582,6 +582,8 @@ func planTypeLabel(t string) string {
 		return "Ground transport"
 	case "vehicle_hire":
 		return "Car hire"
+	case "parking":
+		return "Parking"
 	case "dining":
 		return "Dining"
 	case "excursion":
@@ -743,6 +745,7 @@ func toConfirmInput(p planops.ProposedPlan) planops.ConfirmPlanInput {
 			Meeting:       part.Meeting,
 			Event:         part.Event,
 			VehicleHire:   part.VehicleHire,
+			Parking:       part.Parking,
 		})
 	}
 	return in

@@ -641,6 +641,98 @@ describe('PlanEditDialog — part detail editors', () => {
     expect(screen.getByRole('spinbutton', { name: /^deposit/i })).toHaveValue(100);
   });
 
+  it('edits a parking part: every field patches onto parking and the place mirrors car_park', async () => {
+    h.updatePlanPart.mockResolvedValue(part({}));
+    render_(
+      plan({
+        type: 'parking',
+        parts: [
+          part({
+            type: 'parking',
+            start_label: 'Old car park',
+            end_label: '',
+            end_tz: '',
+            parking: {
+              car_park: 'Old car park',
+              operator: '',
+              terminal: '',
+              bay: '',
+              entry_code: '',
+              service: '',
+              registration: '',
+            },
+          }),
+        ],
+      }),
+    );
+    // The end is time-only, labelled "Until", like a hotel's check-out.
+    expect(screen.getByText('Until')).toBeInTheDocument();
+    const place = screen.getByRole('textbox', { name: /^place$/i });
+    fireEvent.change(place, { target: { value: 'Test Long Stay 2' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^operator/i }), {
+      target: { value: 'Test Parking Ltd' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /^terminal/i }), {
+      target: { value: 'T9' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /level, zone or bay/i }), {
+      target: { value: 'Zone C' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /entry code/i }), {
+      target: { value: '0000' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /registration/i }), {
+      target: { value: 'te57 abc' },
+    });
+    await userEvent.click(screen.getByRole('combobox', { name: /^service/i }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Valet' }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(h.updatePlanPart).toHaveBeenCalled());
+    const [, patch] = h.updatePlanPart.mock.calls[0];
+    expect(patch.parking).toEqual({
+      car_park: 'Test Long Stay 2',
+      operator: 'Test Parking Ltd',
+      terminal: 'T9',
+      bay: 'Zone C',
+      entry_code: '0000',
+      service: 'Valet',
+      registration: 'TE57 ABC',
+    });
+  });
+
+  it('keeps an unlisted parking service as a choice and sends nothing when untouched', async () => {
+    h.updatePlanPart.mockResolvedValue(part({}));
+    render_(
+      plan({
+        type: 'parking',
+        title: 'Old title',
+        parts: [
+          part({
+            type: 'parking',
+            parking: {
+              car_park: '',
+              operator: '',
+              terminal: '',
+              bay: '',
+              entry_code: '',
+              service: 'Park and ride',
+              registration: '',
+            },
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByRole('combobox', { name: /^service/i })).toHaveTextContent('Park and ride');
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(h.updatePlanPart).not.toHaveBeenCalled();
+  });
+
+  it('shows blank parking fields when a part has no detail object yet', () => {
+    render_(plan({ type: 'parking', parts: [part({ type: 'parking', parking: undefined })] }));
+    expect(screen.getByRole('textbox', { name: /^operator/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /entry code/i })).toHaveValue('');
+  });
+
   it('shows blank vehicle hire fields when a part has no detail object yet', () => {
     render_(
       plan({

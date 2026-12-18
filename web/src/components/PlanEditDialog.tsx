@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  MenuItem,
   Rating,
   Stack,
   TextField,
@@ -40,6 +41,7 @@ import { MAPS_NO_COORDS, resolveCoordsFromInput } from '../lib/resolve-coords';
 import {
   ACCOMMODATION_KINDS,
   isTransferType,
+  PARKING_SERVICES,
   planTypeLabel,
   splitLocal,
   timetableZone,
@@ -132,6 +134,18 @@ interface VehicleHireForm {
   depositCurrency: string;
 }
 
+/** A parking booking's editable detail. The car park's name is the part's
+ * "Where" field (start_label), mirrored into car_park on save, as a hotel's
+ * name is. */
+interface ParkingForm {
+  operator: string;
+  terminal: string;
+  bay: string;
+  entryCode: string;
+  service: string;
+  registration: string;
+}
+
 interface PartForm {
   start: EndForm;
   end: EndForm;
@@ -143,6 +157,7 @@ interface PartForm {
   dining?: DiningForm;
   excursion?: ExcursionForm;
   vehicleHire?: VehicleHireForm;
+  parking?: ParkingForm;
 }
 
 function endForm(
@@ -263,6 +278,17 @@ function partForm(part: PlanPart): PartForm {
                 ? String(part.vehicle_hire.deposit_amount)
                 : '',
             depositCurrency: part.vehicle_hire?.deposit_currency ?? '',
+          }
+        : undefined,
+    parking:
+      part.type === 'parking'
+        ? {
+            operator: part.parking?.operator ?? '',
+            terminal: part.parking?.terminal ?? '',
+            bay: part.parking?.bay ?? '',
+            entryCode: part.parking?.entry_code ?? '',
+            service: part.parking?.service ?? '',
+            registration: part.parking?.registration ?? '',
           }
         : undefined,
   };
@@ -483,6 +509,21 @@ function buildPatch(part: PlanPart, form: PartForm, init: PartForm): UpdatePlanP
       d.deposit_currency = v.depositCurrency.trim().toUpperCase();
     if (Object.keys(d).length > 0) patch.vehicle_hire = d;
   }
+  if (form.parking && init.parking) {
+    const pk = form.parking;
+    const pi = init.parking;
+    const d: NonNullable<UpdatePlanPartInput['parking']> = {};
+    // As for a hotel, the car park's name is the single "Where" field.
+    if (form.start.label.trim() !== init.start.label.trim()) d.car_park = form.start.label.trim();
+    if (pk.operator.trim() !== pi.operator.trim()) d.operator = pk.operator.trim();
+    if (pk.terminal.trim() !== pi.terminal.trim()) d.terminal = pk.terminal.trim();
+    if (pk.bay.trim() !== pi.bay.trim()) d.bay = pk.bay.trim();
+    if (pk.entryCode.trim() !== pi.entryCode.trim()) d.entry_code = pk.entryCode.trim();
+    if (pk.service !== pi.service) d.service = pk.service;
+    if (pk.registration.trim().toUpperCase() !== pi.registration.trim().toUpperCase())
+      d.registration = pk.registration.trim().toUpperCase();
+    if (Object.keys(d).length > 0) patch.parking = d;
+  }
 
   return Object.keys(patch).length > 0 ? patch : null;
 }
@@ -688,7 +729,14 @@ export default function PlanEditDialog({ open, plan, onClose }: Props) {
 
   // One updater for the remaining per-type detail sub-forms — each is a flat
   // record of string fields, so a single keyed merge serves all of them.
-  type DetailKey = 'hotel' | 'train' | 'ground' | 'dining' | 'excursion' | 'vehicleHire';
+  type DetailKey =
+    | 'hotel'
+    | 'train'
+    | 'ground'
+    | 'dining'
+    | 'excursion'
+    | 'vehicleHire'
+    | 'parking';
   const patchDetail = (partId: number, key: DetailKey, field: string, value: string) => {
     setForms((prev) => {
       const sub = prev[partId][key];
@@ -1032,6 +1080,14 @@ export default function PlanEditDialog({ open, plan, onClose }: Props) {
                       <VehicleHireFields
                         form={form.vehicleHire}
                         onChange={(f, v) => patchDetail(part.id, 'vehicleHire', f, v)}
+                      />
+                    </Box>
+                  )}
+                  {form.parking && (
+                    <Box sx={{ mt: 1.5 }}>
+                      <ParkingFields
+                        form={form.parking}
+                        onChange={(f, v) => patchDetail(part.id, 'parking', f, v)}
                       />
                     </Box>
                   )}
@@ -1395,6 +1451,86 @@ function ExcursionFields({
           value={form.ticketCount}
           onChange={(e) => onChange('ticketCount', e.target.value)}
           slotProps={{ htmlInput: { min: 0, step: 1 } }}
+          sx={{ flex: 1 }}
+        />
+      </Stack>
+    </Stack>
+  );
+}
+
+/** Parking detail inputs. Service is a choice of the kinds the email
+ * extractor recognises, plus whatever an older or imported booking already
+ * holds, so opening the dialog never silently changes it. */
+function ParkingFields({
+  form,
+  onChange,
+}: {
+  form: ParkingForm;
+  onChange: (field: keyof ParkingForm, value: string) => void;
+}) {
+  const services: string[] = [...PARKING_SERVICES];
+  if (form.service && !services.includes(form.service)) services.push(form.service);
+  return (
+    <Stack spacing={1.5}>
+      <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1 }}>
+        Parking
+      </Typography>
+      <Stack direction="row" spacing={1}>
+        <TextField
+          label="Operator"
+          size="small"
+          value={form.operator}
+          onChange={(e) => onChange('operator', e.target.value)}
+          sx={{ flex: 1 }}
+        />
+        <TextField
+          select
+          label="Service"
+          size="small"
+          value={form.service}
+          onChange={(e) => onChange('service', e.target.value)}
+          sx={{ flex: 1 }}
+        >
+          <MenuItem value="">
+            <em>Not stated</em>
+          </MenuItem>
+          {services.map((s) => (
+            <MenuItem key={s} value={s}>
+              {s}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Stack>
+      <Stack direction="row" spacing={1}>
+        <TextField
+          label="Terminal"
+          size="small"
+          value={form.terminal}
+          onChange={(e) => onChange('terminal', e.target.value)}
+          sx={{ flex: 1 }}
+        />
+        <TextField
+          label="Level, zone or bay"
+          size="small"
+          value={form.bay}
+          onChange={(e) => onChange('bay', e.target.value)}
+          sx={{ flex: 1 }}
+        />
+      </Stack>
+      <Stack direction="row" spacing={1}>
+        <TextField
+          label="Entry code or PIN"
+          size="small"
+          value={form.entryCode}
+          onChange={(e) => onChange('entryCode', e.target.value)}
+          sx={{ flex: 1 }}
+        />
+        <TextField
+          label="Vehicle registration"
+          size="small"
+          value={form.registration}
+          onChange={(e) => onChange('registration', e.target.value)}
+          slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
           sx={{ flex: 1 }}
         />
       </Stack>

@@ -341,7 +341,7 @@ func TestPageSize(t *testing.T) {
 
 func TestTypeLabel(t *testing.T) {
 	cases := map[string]string{
-		"flight": "Flight", "train": "Train", "hotel": "Accommodation", "vehicle_hire": "Car hire",
+		"flight": "Flight", "train": "Train", "hotel": "Accommodation", "vehicle_hire": "Car hire", "parking": "Parking",
 		"ferry": "Ferry", "bus": "Bus", "coach": "Bus", "": "Plan", "spaceflight": "Spaceflight",
 	}
 	for in, want := range cases {
@@ -1061,5 +1061,32 @@ func TestHelveticaBoldTextWidth(t *testing.T) {
 	}
 	if got := helveticaBoldTextWidth("é", 1000); got != 556 {
 		t.Errorf("non-ASCII = %v", got)
+	}
+}
+
+// TestRenderItineraryPDFLongStayParkingBands checks a week-long car park
+// booking renders as a Park row and a Collect row, each naming the car park
+// and its address, since parking is single-location: the collect row must not
+// go looking for an end place that a car park never has.
+func TestRenderItineraryPDFLongStayParkingBands(t *testing.T) {
+	park := mustTime(t, "2026-09-09T05:00:00Z")
+	collect := mustTime(t, "2026-09-16T20:00:00Z")
+	trip := &store.Trip{Name: "Test Trip"}
+	plans := []api.PlanDTO{{
+		Type: "parking", Title: "Test Airport Parking",
+		Parts: []api.PlanPartDTO{{
+			StartsAt: park, EndsAt: &collect, StartTZ: "Europe/London", Start: blk(park, "Europe/London"), End: blkp(collect, "Europe/London"),
+			StartLabel:   "Test Long Stay 2",
+			StartAddress: "1 Car Park Way, Testport",
+		}},
+	}}
+	s := string(renderItineraryPDF(trip, plans, nil, "a4"))
+	for _, want := range []string{"Park", "Collect"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q edge:\n%s", want, s)
+		}
+	}
+	if got := strings.Count(s, "Address: 1 Car Park Way, Testport"); got != 2 {
+		t.Errorf("car park address should appear on both rows, got %d:\n%s", got, s)
 	}
 }

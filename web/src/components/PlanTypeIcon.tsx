@@ -4,6 +4,7 @@ import TrainIcon from '@mui/icons-material/Train';
 import HotelIcon from '@mui/icons-material/Hotel';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import CarRentalIcon from '@mui/icons-material/CarRental';
+import LocalParkingIcon from '@mui/icons-material/LocalParking';
 import RestaurantIcon from '@mui/icons-material/Restaurant';
 import LocalActivityIcon from '@mui/icons-material/LocalActivity';
 import IcecreamIcon from '@mui/icons-material/Icecream';
@@ -26,6 +27,8 @@ export default function PlanTypeIcon({ type, ...props }: { type: PlanType } & Sv
       return <DirectionsCarIcon {...props} />;
     case 'vehicle_hire':
       return <CarRentalIcon {...props} />;
+    case 'parking':
+      return <LocalParkingIcon {...props} />;
     case 'dining':
       return <RestaurantIcon {...props} />;
     case 'excursion':
