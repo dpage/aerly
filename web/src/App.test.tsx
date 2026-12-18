@@ -35,6 +35,8 @@ const h = vi.hoisted(() => {
       users: [] as Array<{ id: number; name: string }>,
       updateAvailable: false,
     },
+    // When set, the service worker "registers" with this registration.
+    swRegistration: undefined as undefined | { update: () => Promise<void> },
   };
 });
 const connectSSE = h.connectSSE;
@@ -47,6 +49,22 @@ vi.mock('./api/client', () => ({ api: h.api, ApiError: class {} }));
 vi.mock('./version', () => ({
   UI_COMMIT: 'test-ui-commit',
   useUpdateAvailable: () => h.state.updateAvailable,
+}));
+// Report a service-worker registration only when a test supplies one, so the
+// rest see the stub's "no service worker" behaviour.
+vi.mock('virtual:pwa-register/react', () => ({
+  useRegisterSW: (opts: {
+    onRegisteredSW?: (url: string, r?: ServiceWorkerRegistration) => void;
+  }) => {
+    if (h.swRegistration) {
+      opts.onRegisteredSW?.('/sw.js', h.swRegistration as unknown as ServiceWorkerRegistration);
+    }
+    return {
+      needRefresh: [false, vi.fn()],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: vi.fn(),
+    };
+  },
 }));
 // The authenticated `/` route renders Layout → TripList. Mock the chrome to a
 // plain Outlet so the routed page shows through, and stub the pages.
@@ -177,6 +195,22 @@ describe('App', () => {
       expect(reload).toHaveBeenCalled();
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: orig });
+    }
+  });
+
+  it('shows Updating… on a disabled button whilst the new worker installs', async () => {
+    state.auth = 'authenticated';
+    state.updateAvailable = true;
+    // The update check never settles, so the button stays in its waiting state.
+    h.swRegistration = { update: vi.fn(() => new Promise<void>(() => {})) };
+    try {
+      render(<App />);
+      await userEvent.click(screen.getByRole('button', { name: /refresh/i }));
+      const button = screen.getByRole('button', { name: /updating/i });
+      expect(button).toBeDisabled();
+      expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    } finally {
+      h.swRegistration = undefined;
     }
   });
 

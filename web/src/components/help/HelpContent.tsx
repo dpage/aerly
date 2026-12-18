@@ -625,7 +625,8 @@ export const HELP_PAGES: HelpPage[] = [
         <HelpTip>
           Aerly also shows a one-time install prompt on supported browsers; if you dismissed it, the
           steps above always work. Once installed, Aerly updates itself — it&apos;ll offer a Refresh
-          when a new version is ready.
+          when a new version is ready. One click is enough: if the update is still downloading, the
+          button shows Updating… and reloads as soon as it&apos;s ready.
         </HelpTip>
       </Box>
     ),
