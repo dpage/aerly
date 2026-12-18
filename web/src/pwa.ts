@@ -30,15 +30,6 @@ export interface ServiceWorkerUpdate {
   applyUpdate: () => void;
 }
 
-/** Drop the service worker and reload, so the page comes straight from the
- * network. The last resort when a new worker won't install or take over. */
-function reloadWithoutServiceWorker(registration: ServiceWorkerRegistration): void {
-  void registration
-    .unregister()
-    .catch(() => false)
-    .finally(() => window.location.reload());
-}
-
 /** React hook wiring vite-plugin-pwa's registration into a small, testable
  * surface. Registers the worker on mount, polls for updates on a slow
  * interval, and reports when one is ready. `newerBuildDeployed` is the
@@ -51,6 +42,10 @@ export function useServiceWorkerUpdate(newerBuildDeployed = false): ServiceWorke
   const fallbackTimerRef = useRef<number | undefined>(undefined);
   const newerBuildRef = useRef(newerBuildDeployed);
   const activatedRef = useRef(false);
+  const fallbackStartedRef = useRef(false);
+  // Whether a service worker controlled this page when it loaded, which is
+  // what pwa-register checks (as Workbox's isUpdate) before reloading itself.
+  const [hadController] = useState(() => Boolean(navigator.serviceWorker?.controller));
   const [updating, setUpdating] = useState(false);
   const {
     needRefresh: [needRefresh],
@@ -90,19 +85,39 @@ export function useServiceWorkerUpdate(newerBuildDeployed = false): ServiceWorke
     [],
   );
 
+  /** Drop the service worker and reload, so the page comes straight from the
+   * network: the last resort when a new worker won't install or take over.
+   * Runs at most once, whether the deadline or a failed update check gets
+   * there first. */
+  const reloadWithoutServiceWorker = (registration: ServiceWorkerRegistration) => {
+    if (fallbackStartedRef.current) return;
+    fallbackStartedRef.current = true;
+    window.clearTimeout(fallbackTimerRef.current);
+    void registration
+      .unregister()
+      .catch(() => false)
+      .finally(() => window.location.reload());
+  };
+
   // Once Refresh has been clicked and the new worker is installed and
   // waiting, activate it. pwa-register then posts SKIP_WAITING and reloads
-  // when the worker takes control; it skips that reload on a page that had no
-  // controller when it registered (a first visit, claimed by clientsClaim), so
-  // reload on controllerchange here as well.
+  // when the worker takes control, but only on a page that had a controller
+  // when it registered; a first visit (claimed by clientsClaim) is left alone,
+  // so reload that one here. Either way the takeover means the update worked,
+  // so the fallback is no longer needed.
   useEffect(() => {
     if (!updating || !needRefresh || activatedRef.current) return;
     activatedRef.current = true;
-    navigator.serviceWorker?.addEventListener('controllerchange', () => window.location.reload(), {
-      once: true,
-    });
+    navigator.serviceWorker?.addEventListener(
+      'controllerchange',
+      () => {
+        window.clearTimeout(fallbackTimerRef.current);
+        if (!hadController) window.location.reload();
+      },
+      { once: true },
+    );
     void updateServiceWorker(true);
-  }, [updating, needRefresh, updateServiceWorker]);
+  }, [updating, needRefresh, updateServiceWorker, hadController]);
 
   const applyUpdate = () => {
     if (updating) return;
@@ -123,10 +138,7 @@ export function useServiceWorkerUpdate(newerBuildDeployed = false): ServiceWorke
     // The server reports a newer build but this worker hasn't fetched it yet.
     // Ask for it; `needRefresh` flips once it installs and the effect above
     // takes over. If the check itself fails, go straight to the fallback.
-    registration.update().catch(() => {
-      window.clearTimeout(fallbackTimerRef.current);
-      reloadWithoutServiceWorker(registration);
-    });
+    registration.update().catch(() => reloadWithoutServiceWorker(registration));
   };
 
   return { updateAvailable: needRefresh, updating, applyUpdate };

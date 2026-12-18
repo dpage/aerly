@@ -105,6 +105,56 @@ describe('useServiceWorkerUpdate', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the reload to pwa-register on a controlled page and cancels the fallback', async () => {
+    vi.useFakeTimers();
+    const container = Object.assign(new EventTarget(), { controller: {} });
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
+    mock.needRefresh = true;
+    const registration = fakeRegistration();
+    const { result } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
+    act(() => result.current.applyUpdate());
+    expect(mock.updateServiceWorker).toHaveBeenCalledWith(true);
+
+    // pwa-register's own `controlling` listener reloads this page, so a second
+    // reload here would be redundant.
+    act(() => {
+      container.dispatchEvent(new Event('controllerchange'));
+    });
+    expect(reload).not.toHaveBeenCalled();
+
+    // The takeover happened, so the deadline no longer unregisters anything.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UPDATE_FALLBACK_MS);
+    });
+    expect(registration.unregister).not.toHaveBeenCalled();
+  });
+
+  it('runs the fallback once when the update check fails after the deadline', async () => {
+    vi.useFakeTimers();
+    let failUpdate: (err: Error) => void = () => {};
+    const registration = fakeRegistration();
+    registration.update.mockImplementation(
+      () => new Promise<void>((_resolve, reject) => (failUpdate = reject)),
+    );
+    const { result } = renderHook(() => useServiceWorkerUpdate());
+    register(registration);
+
+    act(() => result.current.applyUpdate());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UPDATE_FALLBACK_MS);
+    });
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      failUpdate(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('fetches the new worker as soon as the version poll reports a newer build', () => {
     const registration = fakeRegistration();
     const { rerender } = renderHook(({ newer }) => useServiceWorkerUpdate(newer), {
