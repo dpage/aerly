@@ -660,6 +660,7 @@ type PlanPartDTO struct {
 	Meeting      *MeetingDetailDTO     `json:"meeting,omitempty"`
 	Event        *EventDetailDTO       `json:"event,omitempty"`
 	VehicleHire  *VehicleHireDetailDTO `json:"vehicle_hire,omitempty"`
+	Parking      *ParkingDetailDTO     `json:"parking,omitempty"`
 	// Title is the owning plan's title (the user-facing name of the booking,
 	// e.g. an ice cream parlour's name), copied onto the part so the map marker
 	// and list can show it. '' when unknown (e.g. ingest preview parts).
@@ -826,6 +827,17 @@ type VehicleHireDetailDTO struct {
 	DepositCurrency string   `json:"deposit_currency,omitempty"`
 }
 
+// ParkingDetailDTO is the parking satellite payload: a booked car park.
+type ParkingDetailDTO struct {
+	CarPark      string `json:"car_park"`
+	Operator     string `json:"operator"`
+	Terminal     string `json:"terminal"`
+	Bay          string `json:"bay"`
+	EntryCode    string `json:"entry_code"`
+	Service      string `json:"service"`
+	Registration string `json:"registration"`
+}
+
 // TrackerPartDTO is the convergence-view payload: a labelled trackable part
 // with its latest position, flattened across plans/trips.
 type TrackerPartDTO struct {
@@ -962,6 +974,7 @@ func ToPlanPartDTO(
 	meeting *store.MeetingDetail,
 	event *store.EventDetail,
 	vehicleHire *store.VehicleHireDetail,
+	parking *store.ParkingDetail,
 	latest *store.Position,
 	track []*store.Position,
 ) PlanPartDTO {
@@ -1023,6 +1036,8 @@ func ToPlanPartDTO(
 		dto.Event = ToEventDetailDTO(event)
 	case vehicleHire != nil:
 		dto.VehicleHire = ToVehicleHireDetailDTO(vehicleHire)
+	case parking != nil:
+		dto.Parking = ToParkingDetailDTO(parking)
 	}
 	dto.StartTZ = startTZ
 	dto.EndTZ = endTZ
@@ -1186,6 +1201,19 @@ func ToVehicleHireDetailDTO(d *store.VehicleHireDetail) *VehicleHireDetailDTO {
 		ExcessCurrency:  d.ExcessCurrency,
 		DepositAmount:   d.DepositAmount,
 		DepositCurrency: d.DepositCurrency,
+	}
+}
+
+// ToParkingDetailDTO projects a parking satellite.
+func ToParkingDetailDTO(d *store.ParkingDetail) *ParkingDetailDTO {
+	return &ParkingDetailDTO{
+		CarPark:      d.CarPark,
+		Operator:     d.Operator,
+		Terminal:     d.Terminal,
+		Bay:          d.Bay,
+		EntryCode:    d.EntryCode,
+		Service:      d.Service,
+		Registration: d.Registration,
 	}
 }
 

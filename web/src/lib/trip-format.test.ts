@@ -562,6 +562,8 @@ describe('banding', () => {
 
   it('labels hire edges Pickup and Return, and stay edges Check in and Check out', () => {
     expect(bandEdgeLabels('vehicle_hire')).toEqual(['Pickup', 'Return']);
+    // Must agree with internal/handlers/banding.go.
+    expect(bandEdgeLabels('parking')).toEqual(['Park', 'Collect']);
     expect(bandEdgeLabels('hotel')).toEqual(['Check in', 'Check out']);
     expect(bandEdgeLabels('ground')).toBeNull();
     expect(bandEdgeLabels('flight')).toBeNull();
@@ -975,6 +977,9 @@ describe('planTypeLabel', () => {
   it('labels vehicle_hire as Car hire, matching the PDF and calendar labels', () => {
     expect(planTypeLabel('vehicle_hire')).toBe('Car hire');
   });
+  it('labels parking as Parking, matching the PDF and calendar labels', () => {
+    expect(planTypeLabel('parking')).toBe('Parking');
+  });
   it('labels the hotel plan type as accommodation, since it covers campsites and vans too', () => {
     expect(planTypeLabel('hotel')).toBe('Accommodation');
   });
@@ -988,6 +993,9 @@ describe('planTypeLabel', () => {
 describe('typeHasEnd', () => {
   it('gives vehicle_hire an editable end (the return), so a hire can be corrected and bands', () => {
     expect(typeHasEnd('vehicle_hire')).toBe(true);
+  });
+  it('gives parking an editable end (the collection), so a long stay bands', () => {
+    expect(typeHasEnd('parking')).toBe(true);
   });
   it('leaves hotel unchanged (still has an editable end, the check-out)', () => {
     expect(typeHasEnd('hotel')).toBe(true);

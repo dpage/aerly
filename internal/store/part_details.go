@@ -19,6 +19,7 @@ type PartDetail struct {
 	Meeting     *MeetingDetail
 	Event       *EventDetail
 	VehicleHire *VehicleHireDetail
+	Parking     *ParkingDetail
 }
 
 // PartDetailsFor loads the type satellites of many parts at once, in one
@@ -73,6 +74,10 @@ func (s *Store) PartDetailsFor(ctx context.Context, parts []*PlanPart) (map[int6
 		{"vehicle_hire", func(ids []int64) error {
 			return loadDetails(ctx, s, vehicleHireDetailCols, "vehicle_hire_details", ids, scanVehicleHireDetail,
 				func(d *VehicleHireDetail) { e := out[d.PlanPartID]; e.VehicleHire = d; out[d.PlanPartID] = e })
+		}},
+		{"parking", func(ids []int64) error {
+			return loadDetails(ctx, s, parkingDetailCols, "parking_details", ids, scanParkingDetail,
+				func(d *ParkingDetail) { e := out[d.PlanPartID]; e.Parking = d; out[d.PlanPartID] = e })
 		}},
 	}
 	for _, l := range loads {

@@ -271,7 +271,7 @@ func icalProposalDTO(in planops.ConfirmPlanInput) api.ProposedPlanDTO {
 			Status:        part.Status,
 		}
 		dto.Parts = append(dto.Parts, api.ToPlanPartDTO(sp,
-			part.Flight, part.Hotel, part.Train, part.Ground, part.Dining, part.Excursion, nil, part.Meeting, part.Event, part.VehicleHire, nil, nil))
+			part.Flight, part.Hotel, part.Train, part.Ground, part.Dining, part.Excursion, nil, part.Meeting, part.Event, part.VehicleHire, part.Parking, nil, nil))
 	}
 	return dto
 }
@@ -390,6 +390,7 @@ func toConfirmPlanInput(p ingestConfirmPlanReq) planops.ConfirmPlanInput {
 			Meeting:       cp.Meeting,
 			Event:         cp.Event,
 			VehicleHire:   cp.VehicleHire,
+			Parking:       cp.Parking,
 		})
 	}
 	return out
@@ -432,7 +433,7 @@ func toProposedPlanDTO(p planops.ProposedPlan) api.ProposedPlanDTO {
 			Status:        part.Status,
 		}
 		dto.Parts = append(dto.Parts, api.ToPlanPartDTO(sp,
-			part.Flight, part.Hotel, part.Train, part.Ground, part.Dining, part.Excursion, nil, part.Meeting, part.Event, part.VehicleHire, nil, nil))
+			part.Flight, part.Hotel, part.Train, part.Ground, part.Dining, part.Excursion, nil, part.Meeting, part.Event, part.VehicleHire, part.Parking, nil, nil))
 	}
 	return dto
 }

@@ -481,6 +481,42 @@ describe('AddToTripDialog - manual tab field coverage', () => {
     expect(input.parts[0].vehicle_hire?.deposit_amount).toBeUndefined();
   });
 
+  it('builds a parking plan, mirroring the car park name into the detail', async () => {
+    h.state.createPlan.mockResolvedValue(undefined);
+    render(<AddToTripDialog open tripId={1} onClose={vi.fn()} />);
+
+    await userEvent.click(screen.getByLabelText('Type'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Parking' }));
+
+    await userEvent.type(screen.getByLabelText(/^Title/), 'Test airport parking');
+    await userEvent.type(screen.getByLabelText('Car park'), 'Test Long Stay 2');
+    expect(screen.getByLabelText('Park')).toBeInTheDocument();
+    expect(screen.getByLabelText('Collect')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Operator/), { target: { value: 'Test Parking Ltd' } });
+    fireEvent.change(screen.getByLabelText(/^Terminal/), { target: { value: 'T9' } });
+    fireEvent.change(screen.getByLabelText(/^Level, zone or bay/), { target: { value: 'Zone C' } });
+    fireEvent.change(screen.getByLabelText(/^Entry code/), { target: { value: '0000' } });
+    fireEvent.change(screen.getByLabelText(/^Vehicle registration/), {
+      target: { value: 'te57 abc' },
+    });
+    await userEvent.click(screen.getByLabelText(/^Service/));
+    await userEvent.click(await screen.findByRole('option', { name: 'Meet and greet' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add plan' }));
+
+    const [, input] = h.state.createPlan.mock.calls[0];
+    expect(input.type).toBe('parking');
+    expect(input.parts[0].start_label).toBe('Test Long Stay 2');
+    expect(input.parts[0].parking).toEqual({
+      car_park: 'Test Long Stay 2',
+      operator: 'Test Parking Ltd',
+      terminal: 'T9',
+      bay: 'Zone C',
+      entry_code: '0000',
+      service: 'Meet and greet',
+      registration: 'TE57 ABC',
+    });
+  });
+
   it('builds point-in-time meeting and event plans (Location/Time labels, no detail block)', async () => {
     h.state.createPlan.mockResolvedValue(undefined);
     render(<AddToTripDialog open tripId={1} onClose={vi.fn()} />);

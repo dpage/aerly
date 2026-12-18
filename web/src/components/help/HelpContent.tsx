@@ -90,6 +90,8 @@ const PLAN_TYPE_HELP: Record<PlanType, string> = {
   ground: 'Taxis, airport transfers and any other point-to-point road travel.',
   vehicle_hire:
     'Car hire, held as a pickup and a drop-off, so both ends appear on the timeline and map rather than just the collection.',
+  parking:
+    'Car park bookings, such as airport parking. A short stay is a single entry; a longer one shows as Park on the day you leave the car and Collect on the day you pick it up, with the entry code, bay and whether it is self-park, meet and greet or valet.',
   dining: 'Restaurant and bar reservations.',
   excursion:
     'Tours, activities and sightseeing. This is what Explore creates when you tap Add to trip on a place.',
@@ -528,7 +530,7 @@ export const HELP_PAGES: HelpPage[] = [
         </Body>
         <FeatureItem
           title="What counts"
-          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from (or, if that isn't recorded, where the last journey with a recorded destination ends). Cancelled plans, and plans you've dismissed, are left out."
+          description="A trip counts when any of its dates falls in the period, and every night between its first and last dates counts as a night away, by the date the night starts. Accommodation and overnight journeys (a sleeper train or a red-eye flight) cover their nights; nights away with neither are shown as having no accommodation recorded, and a date lost crossing the date line doesn't count at all. A place counts as visited on each night you stay there, where any other plan apart from a journey takes place, and where a flight, train or transfer arrives, except at a connection (your next journey leaves the same city within six hours with nothing else planned there in between) and when you arrive back where the trip's first journey left from (or, if that isn't recorded, where the last journey with a recorded destination ends). Parking doesn't place you anywhere, so it never counts towards nights, days, countries or cities. Cancelled plans, and plans you've dismissed, are left out."
         />
         <FeatureItem
           title="Year by year, places and getting around"

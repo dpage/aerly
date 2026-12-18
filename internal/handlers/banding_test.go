@@ -11,6 +11,9 @@ func TestBandLabelsFor(t *testing.T) {
 	if l, ok := bandLabelsFor("vehicle_hire"); !ok || l.First != "Pickup" || l.Last != "Return" {
 		t.Fatalf("hire labels = %+v ok=%v", l, ok)
 	}
+	if l, ok := bandLabelsFor("parking"); !ok || l.First != "Park" || l.Last != "Collect" {
+		t.Fatalf("parking labels = %+v ok=%v", l, ok)
+	}
 	if _, ok := bandLabelsFor("ground"); ok {
 		t.Fatal("ground must never band: a transfer is a point-to-point journey")
 	}
@@ -38,6 +41,12 @@ func TestBandUIDSuffixPreservesHotelHistory(t *testing.T) {
 	}
 	if got := bandUIDSuffix("vehicle_hire", true); got != "return" {
 		t.Fatalf("hire last-edge UID suffix = %q, want return", got)
+	}
+	if got := bandUIDSuffix("parking", false); got != "park" {
+		t.Fatalf("parking first-edge UID suffix = %q, want park", got)
+	}
+	if got := bandUIDSuffix("parking", true); got != "collect" {
+		t.Fatalf("parking last-edge UID suffix = %q, want collect", got)
 	}
 }
 

@@ -1241,6 +1241,19 @@ function partDetailLines(part: PlanPart): string[] {
         out.push(join(excess && `Excess: ${excess}`, deposit && `Deposit: ${deposit}`));
       }
       break;
+    case 'parking':
+      if (part.parking) {
+        const pk = part.parking;
+        out.push(join(pk.operator, pk.service, pk.terminal && `Terminal ${pk.terminal}`));
+        out.push(
+          join(
+            pk.bay,
+            pk.entry_code && `Entry code: ${pk.entry_code}`,
+            pk.registration && `Reg: ${pk.registration}`,
+          ),
+        );
+      }
+      break;
     case 'dining':
       if (part.dining)
         out.push(

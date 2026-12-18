@@ -17,7 +17,7 @@ func TestToPlanPartDTOProjectsVehicleHire(t *testing.T) {
 		&store.VehicleHireDetail{
 			Category: "Standard SUV", Transmission: "Automatic",
 			ExcessAmount: &excess, ExcessCurrency: "EUR",
-		}, nil, nil)
+		}, nil, nil, nil)
 	if dto.VehicleHire == nil {
 		t.Fatal("VehicleHire DTO not projected")
 	}

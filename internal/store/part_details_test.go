@@ -20,7 +20,7 @@ func TestPartDetailsFor(t *testing.T) {
 
 	var parts []*PlanPart
 	for _, typ := range []string{"flight", "hotel", "train", "ground", "dining",
-		"excursion", "ice_cream", "meeting", "event", "vehicle_hire"} {
+		"excursion", "ice_cream", "meeting", "event", "vehicle_hire", "parking"} {
 		plan, err := s.CreatePlan(ctx, CreatePlanPayload{
 			TripID: trip, Type: typ, Title: "Test " + typ,
 			Parts: []CreatePlanPartPayload{{
@@ -91,6 +91,9 @@ func TestPartDetailsFor(t *testing.T) {
 		case "vehicle_hire":
 			want, err = s.VehicleHireDetailFor(ctx, p.ID)
 			have = d.VehicleHire
+		case "parking":
+			want, err = s.ParkingDetailFor(ctx, p.ID)
+			have = d.Parking
 		}
 		if err != nil {
 			t.Fatal(err)

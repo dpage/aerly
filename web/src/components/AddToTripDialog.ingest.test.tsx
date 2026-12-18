@@ -181,6 +181,45 @@ describe('AddToTripDialog - confirm step field coverage', () => {
     expect(sent.end_tz_source).toBe('unknown');
   });
 
+  it('carries a parking proposal through to confirm and shows Park and Collect', async () => {
+    const parking = {
+      car_park: 'Test Long Stay 2',
+      operator: 'Test Parking Ltd',
+      terminal: 'T9',
+      bay: 'Zone C',
+      entry_code: '0000',
+      service: 'Self-park',
+      registration: 'TE57 ABC',
+    };
+    h.state.ingest.mockImplementation(async () => {
+      h.state.ingestProposals = [
+        proposal({
+          type: 'parking',
+          title: 'Test airport parking',
+          parts: [
+            part({
+              type: 'parking',
+              starts_at: '2026-09-09T06:00:00Z',
+              ends_at: '2026-09-16T21:00:00Z',
+              start_label: 'Test Long Stay 2',
+              end_label: '',
+              parking,
+            }),
+          ],
+        }),
+      ];
+    });
+    h.state.confirmIngest.mockResolvedValue(undefined);
+    render(<AddToTripDialog open tripId={1} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Paste text' }));
+    await userEvent.type(screen.getByLabelText('Confirmation text'), 'park');
+    await userEvent.click(screen.getByRole('button', { name: 'Extract plan' }));
+    expect(screen.getByText(/Park Wed 9 Sept/)).toBeInTheDocument();
+    expect(screen.getByText(/Collect Wed 16 Sept/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add plan' }));
+    expect(h.state.confirmIngest.mock.calls[0][1][0].parts[0].parking).toEqual(parking);
+  });
+
   it('renders a multi-part proposal label and an invalid date verbatim', async () => {
     // parts.length > 1 → "· N parts"; a non-parseable starts_at falls back to
     // the raw string (partDatePreview falls back to it).

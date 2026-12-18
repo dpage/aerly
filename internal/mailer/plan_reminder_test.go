@@ -22,6 +22,7 @@ func TestPlanReminderLabel(t *testing.T) {
 		{"meeting", "", "", "your meeting"},
 		{"event", "", "", "your event"},
 		{"vehicle_hire", "", "", "your car hire"},
+		{"parking", "", "", "your parking"},
 		{"mystery", "", "", "your plan"},      // unknown type → default
 		{"hotel", "   ", "", "your check-in"}, // whitespace-only title is not used
 	}

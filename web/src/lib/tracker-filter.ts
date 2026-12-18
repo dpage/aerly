@@ -14,6 +14,7 @@ export const FILTER_TYPES: PlanType[] = [
   'train',
   'ground',
   'vehicle_hire',
+  'parking',
   'hotel',
   'dining',
   'excursion',

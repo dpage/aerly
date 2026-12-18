@@ -528,6 +528,33 @@ describe('TripTimeline', () => {
     expect(screen.queryByText('2 nights')).not.toBeInTheDocument();
   });
 
+  it('renders a long-stay parking booking as a Park tile and a Collect tile', () => {
+    state.currentTrip = tripWith([
+      plan(
+        [
+          part({
+            id: 13,
+            plan_id: 5,
+            type: 'parking',
+            starts_at: '2026-09-09T05:00:00Z',
+            effective_at: '2026-09-09T05:00:00Z',
+            ends_at: '2026-09-16T20:00:00Z',
+            start_label: 'Test Long Stay 2',
+            end_label: '',
+          }),
+        ],
+        { id: 5, type: 'parking', title: 'Test airport parking' },
+      ),
+    ]);
+    renderTimeline();
+    const park = screen.getByText('Park · 05:00 UTC');
+    const collect = screen.getByText('Collect · 20:00 UTC');
+    expect(dayBlockFor(/9 Sept 2026/)).toContainElement(park);
+    expect(dayBlockFor(/16 Sept 2026/)).toContainElement(collect);
+    // Car parks charge by the day, so the span chip counts days, as for a hire.
+    expect(screen.getAllByText('8 days')).toHaveLength(2);
+  });
+
   it("shows the DROP-OFF place and address on a one-way hire's Return tile, not the pickup ones", () => {
     // A one-way hire is collected in one city and dropped in another; the
     // Return tile must point the traveller at the drop-off depot, not repeat
@@ -824,6 +851,25 @@ describe('TripTimeline', () => {
         ],
       },
       {
+        p: {
+          id: 21,
+          type: 'parking',
+          parking: {
+            car_park: 'Test Long Stay 2',
+            operator: 'Test Parking Ltd',
+            terminal: 'T9',
+            bay: 'Zone C',
+            entry_code: '0000',
+            service: 'Meet and greet',
+            registration: 'TE57 ABC',
+          },
+        },
+        expect: [
+          /Test Parking Ltd · Meet and greet · Terminal T9/,
+          /Zone C · Entry code: 0000 · Reg: TE57 ABC/,
+        ],
+      },
+      {
         p: { id: 14, type: 'dining', dining: { reservation_name: 'Page', phone: '555' } },
         expect: [/Reservation: Page/, /555/],
       },
@@ -907,7 +953,15 @@ describe('TripTimeline', () => {
   it('renders no detail lines when type-specific objects are absent', async () => {
     // Hotel/train/ground/dining/excursion parts whose nested objects are missing
     // exercise the `if (part.x)` false branches in partDetailLines.
-    for (const type of ['hotel', 'train', 'ground', 'dining', 'excursion', 'ice_cream'] as const) {
+    for (const type of [
+      'hotel',
+      'train',
+      'ground',
+      'dining',
+      'excursion',
+      'ice_cream',
+      'parking',
+    ] as const) {
       state.currentTrip = tripWith([
         plan([part({ id: 20, plan_id: 1, type })], { id: 1, type, title: 'Bare' }),
       ]);

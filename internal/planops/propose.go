@@ -52,6 +52,7 @@ type ProposedPart struct {
 	Meeting     *store.MeetingDetail
 	Event       *store.EventDetail
 	VehicleHire *store.VehicleHireDetail
+	Parking     *store.ParkingDetail
 
 	// startTimeDefaulted marks a part whose start time-of-day was filled from a
 	// type default rather than stated in the source. The transfer-timing
@@ -368,6 +369,26 @@ func proposePart(ctx context.Context, deps Deps, part ExtractedPart) (ProposedPa
 			ExcessCurrency:  part.HireExcessCurrency,
 			DepositAmount:   part.HireDepositAmount,
 			DepositCurrency: part.HireDepositCurrency,
+		}
+	case "parking":
+		// StartDate/EndDate are the days the car is left and collected. With
+		// no time stated, 09:00 is as good a guess as any for either.
+		out.StartsAt = combineLocal(part.StartDate, part.StartTime, 9)
+		if part.EndDate != "" {
+			e := combineLocal(part.EndDate, part.EndTime, 9)
+			out.EndsAt = &e
+		}
+		out.Parking = &store.ParkingDetail{
+			CarPark:      part.ParkingCarPark,
+			Operator:     part.Operator,
+			Terminal:     part.ParkingTerminal,
+			Bay:          part.ParkingBay,
+			EntryCode:    part.ParkingEntryCode,
+			Service:      part.ParkingService,
+			Registration: part.ParkingRegistration,
+		}
+		if out.StartLabel == "" {
+			out.StartLabel = part.ParkingCarPark
 		}
 	case "dining":
 		out.StartsAt = combineLocal(part.StartDate, part.StartTime, 19)

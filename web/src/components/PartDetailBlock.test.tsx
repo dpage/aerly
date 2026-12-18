@@ -383,6 +383,39 @@ describe('PartDetailBlock TypeSection', () => {
     expect(screen.getByText(/£250/)).toBeInTheDocument();
   });
 
+  it('renders a parking part with every stated field and skips blank ones', () => {
+    render(
+      <PartDetailBlock
+        part={{
+          ...hirePart(),
+          type: 'parking',
+          vehicle_hire: undefined,
+          parking: {
+            car_park: 'Test Long Stay 2',
+            operator: 'Test Parking Ltd',
+            terminal: '',
+            bay: 'Zone C',
+            entry_code: '0000',
+            service: 'Meet and greet',
+            registration: 'TE57 ABC',
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText('Parking')).toBeInTheDocument();
+    for (const v of [
+      'Test Long Stay 2',
+      'Test Parking Ltd',
+      'Zone C',
+      '0000',
+      'Meet and greet',
+      'TE57 ABC',
+    ]) {
+      expect(screen.getByText(v)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Terminal')).not.toBeInTheDocument();
+  });
+
   it('renders a genuine zero excess as £0.00, distinct from an unstated excess', () => {
     render(
       <PartDetailBlock

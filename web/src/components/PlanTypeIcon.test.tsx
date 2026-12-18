@@ -10,6 +10,7 @@ const TYPES: PlanType[] = [
   'hotel',
   'ground',
   'vehicle_hire',
+  'parking',
   'dining',
   'excursion',
   'ice_cream',

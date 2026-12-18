@@ -36,7 +36,7 @@ func (f FlightFields) HasManualDetails() bool {
 // meaning. StartDate/EndDate are YYYY-MM-DD local; StartTime/EndTime are HH:MM
 // 24h local. Confidence is "high"|"medium"|"low".
 type ExtractedPart struct {
-	Type       string // flight|train|hotel|ground|vehicle_hire|dining|excursion|meeting|event
+	Type       string // flight|train|hotel|ground|vehicle_hire|parking|dining|excursion|meeting|event
 	Confidence string
 
 	StartDate  string
@@ -121,6 +121,17 @@ type ExtractedPart struct {
 	HireExcessCurrency  string
 	HireDepositAmount   *float64
 	HireDepositCurrency string
+
+	// Parking (Type=="parking"). StartDate/EndDate are the days the car is
+	// left and collected; StartAddress is the car park's. Operator (shared
+	// with train) is whoever runs the car park or sold the booking. Service
+	// is "Self-park", "Meet and greet" or "Valet", '' when not stated.
+	ParkingCarPark      string
+	ParkingTerminal     string
+	ParkingBay          string
+	ParkingEntryCode    string
+	ParkingService      string
+	ParkingRegistration string
 }
 
 // ExtractedPlan groups the parts of one booking into a single plan (PRD §6.3:

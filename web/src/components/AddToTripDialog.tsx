@@ -33,6 +33,7 @@ import {
   fmtPartPlaces,
   isTransferType,
   neighbourZone,
+  PARKING_SERVICES,
   PLAN_TYPES,
   planTypeLabel,
   typeHasEnd,
@@ -374,6 +375,12 @@ function ManualTab({ disabled, onCreate, prefill, tripStartsOn, tripPlans }: Man
   const [excessCurrency, setExcessCurrency] = useState('');
   const [depositAmount, setDepositAmount] = useState('');
   const [depositCurrency, setDepositCurrency] = useState('');
+  const [parkingOperator, setParkingOperator] = useState('');
+  const [parkingTerminal, setParkingTerminal] = useState('');
+  const [parkingBay, setParkingBay] = useState('');
+  const [parkingEntryCode, setParkingEntryCode] = useState('');
+  const [parkingService, setParkingService] = useState('');
+  const [parkingRegistration, setParkingRegistration] = useState('');
 
   const canSubmit = title.trim() !== '' && startsAt !== null && !disabled;
 
@@ -464,6 +471,18 @@ function ManualTab({ disabled, onCreate, prefill, tripStartsOn, tripPlans }: Man
         deposit_currency: depositCurrency.trim()
           ? depositCurrency.trim().toUpperCase()
           : undefined,
+      };
+    } else if (type === 'parking') {
+      // As with a hotel, the car park's name is the single "Car park" field
+      // (start_label), mirrored into the detail.
+      part.parking = {
+        car_park: startLabel.trim() || undefined,
+        operator: parkingOperator.trim() || undefined,
+        terminal: parkingTerminal.trim() || undefined,
+        bay: parkingBay.trim() || undefined,
+        entry_code: parkingEntryCode.trim() || undefined,
+        service: parkingService || undefined,
+        registration: parkingRegistration.trim().toUpperCase() || undefined,
       };
     }
     const costNum = cost.trim() === '' ? undefined : Number(cost);
@@ -863,6 +882,64 @@ function ManualTab({ disabled, onCreate, prefill, tripStartsOn, tripPlans }: Man
         </>
       )}
 
+      {type === 'parking' && (
+        <>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Operator (optional)"
+              value={parkingOperator}
+              onChange={(e) => setParkingOperator(e.target.value)}
+              sx={{ flexGrow: 1 }}
+            />
+            <TextField
+              select
+              label="Service (optional)"
+              value={parkingService}
+              onChange={(e) => setParkingService(e.target.value)}
+              sx={{ flexGrow: 1 }}
+            >
+              <MenuItem value="">
+                <em>Not stated</em>
+              </MenuItem>
+              {PARKING_SERVICES.map((s) => (
+                <MenuItem key={s} value={s}>
+                  {s}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Terminal (optional)"
+              value={parkingTerminal}
+              onChange={(e) => setParkingTerminal(e.target.value)}
+              sx={{ flexGrow: 1 }}
+            />
+            <TextField
+              label="Level, zone or bay (optional)"
+              value={parkingBay}
+              onChange={(e) => setParkingBay(e.target.value)}
+              sx={{ flexGrow: 1 }}
+            />
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Entry code or PIN (optional)"
+              value={parkingEntryCode}
+              onChange={(e) => setParkingEntryCode(e.target.value)}
+              sx={{ flexGrow: 1 }}
+            />
+            <TextField
+              label="Vehicle registration (optional)"
+              value={parkingRegistration}
+              onChange={(e) => setParkingRegistration(e.target.value)}
+              slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
+              sx={{ flexGrow: 1 }}
+            />
+          </Stack>
+        </>
+      )}
+
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField
           label={isIceCream ? 'Reservation name (optional)' : 'Confirmation ref (optional)'}
@@ -1191,6 +1268,7 @@ function toDraft(p: ProposedPlan): DraftPlan {
       train: part.train,
       ground: part.ground,
       vehicle_hire: part.vehicle_hire,
+      parking: part.parking,
       dining: part.dining,
       excursion: part.excursion,
       ice_cream: part.ice_cream,
@@ -1472,7 +1550,8 @@ function parseAmount(v: string): number | undefined {
 }
 
 /** The trailing date suffix for a part in the confirmation preview, read in the
- * part's own zone as everywhere else. A banded type (hotel, vehicle_hire)
+ * part's own zone as everywhere else. A banded type (hotel, vehicle_hire,
+ * parking)
  * shows its opening and closing wording and days (bandEdgeLabels), so a hire's
  * return isn't dropped; every other type shows its start in full. An
  * unparseable instant is shown as the raw string. */
@@ -1509,6 +1588,8 @@ function placeholderFor(type: PlanType): string {
       return 'Airport transfer';
     case 'vehicle_hire':
       return 'Hertz car hire';
+    case 'parking':
+      return 'Airport long stay parking';
     case 'dining':
       return 'Dinner at Belcanto';
     case 'excursion':
@@ -1534,6 +1615,8 @@ function startFieldLabel(type: PlanType): string {
       return 'Place';
     case 'vehicle_hire':
       return 'Pickup location';
+    case 'parking':
+      return 'Car park';
     default:
       return 'Location';
   }
@@ -1545,6 +1628,8 @@ function startTimeLabel(type: PlanType): string {
       return 'Check-in';
     case 'vehicle_hire':
       return 'Pickup';
+    case 'parking':
+      return 'Park';
     case 'dining':
     case 'excursion':
     case 'ice_cream':
@@ -1562,6 +1647,8 @@ function endTimeLabel(type: PlanType): string {
       return 'Check-out';
     case 'vehicle_hire':
       return 'Return';
+    case 'parking':
+      return 'Collect';
     default:
       return 'Arrives';
   }

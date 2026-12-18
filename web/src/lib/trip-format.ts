@@ -274,6 +274,7 @@ export type BandEdge = 'first' | 'last';
 const BANDED: Partial<Record<PlanType, [string, string]>> = {
   hotel: ['Check in', 'Check out'],
   vehicle_hire: ['Pickup', 'Return'],
+  parking: ['Park', 'Collect'],
 };
 
 /** A banded type's [opening, closing] labels, or null for a type that doesn't
@@ -542,11 +543,12 @@ export function isTransferType(type: PlanType): boolean {
 }
 
 /** Types that carry a distinct end the user can set: transfers (an arrival),
- * hotels (a check-out), and vehicle hires (the return). Single-place types
+ * hotels (a check-out), vehicle hires (the return) and parking (the
+ * collection). Single-place types
  * (dining, excursion, meeting, event) have only a start. Drives which dialogs
  * offer an end date/time. */
 export function typeHasEnd(type: PlanType): boolean {
-  return isTransferType(type) || type === 'hotel' || type === 'vehicle_hire';
+  return isTransferType(type) || type === 'hotel' || type === 'vehicle_hire' || type === 'parking';
 }
 
 /** The place line for a part: "A → B" for a transfer between two distinct
@@ -558,6 +560,11 @@ export function fmtPartPlaces(type: PlanType, startLabel?: string, endLabel?: st
   if (isTransferType(type) && end && end !== start) return `${start} → ${end}`;
   return start || end;
 }
+
+/** The parking service kinds the server's email extractor normalises to, in
+ * the order the dialogs offer them. The field is free text on the wire, so an
+ * edit dialog showing an older or imported value keeps it as an extra option. */
+export const PARKING_SERVICES = ['Self-park', 'Meet and greet', 'Valet'] as const;
 
 /** Display label for every plan type, in the order the New plan dialog offers
  * them (transport first, then places, then the rest).
@@ -572,6 +579,7 @@ export const PLAN_TYPE_LABELS: Record<PlanType, string> = {
   hotel: 'Accommodation',
   ground: 'Ground transport',
   vehicle_hire: 'Car hire',
+  parking: 'Parking',
   dining: 'Dining',
   excursion: 'Excursion',
   ice_cream: 'Ice cream',
