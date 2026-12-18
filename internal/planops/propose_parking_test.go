@@ -55,3 +55,31 @@ func TestProposeParkingDefaultsAndKeepsLabel(t *testing.T) {
 		t.Errorf("StartLabel = %q, want the stated label kept", got.StartLabel)
 	}
 }
+
+// TestProposeParkingEndTimeWithoutDate checks a collection time with no date
+// of its own lands on the entry day instead of being dropped.
+func TestProposeParkingEndTimeWithoutDate(t *testing.T) {
+	got := proposeOne(t, planops.ExtractedPart{
+		Type: "parking", Confidence: "high",
+		StartDate: "2026-09-09", StartTime: "08:00", EndTime: "17:30",
+	})
+	if got.EndsAt == nil || got.EndsAt.Day() != 9 || got.EndsAt.Hour() != 17 || got.EndsAt.Minute() != 30 {
+		t.Fatalf("EndsAt = %v, want 9 Sep 17:30", got.EndsAt)
+	}
+}
+
+// TestProposeParkingDefaultedCollectionBeforeEntry checks the 09:00 default
+// never puts collection before entry: an 18:00 entry with a same-day
+// collection and no collection time leaves the collection unset.
+func TestProposeParkingDefaultedCollectionBeforeEntry(t *testing.T) {
+	got := proposeOne(t, planops.ExtractedPart{
+		Type: "parking", Confidence: "high",
+		StartDate: "2026-09-09", StartTime: "18:00", EndDate: "2026-09-09",
+	})
+	if got.EndsAt != nil {
+		t.Fatalf("EndsAt = %v, want nil rather than an end before the start", got.EndsAt)
+	}
+	if got.StartsAt.Hour() != 18 {
+		t.Errorf("StartsAt = %v, want 18:00 kept", got.StartsAt)
+	}
+}

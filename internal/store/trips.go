@@ -252,9 +252,10 @@ func (s *Store) OverwriteTripDestination(ctx context.Context, tripID int64, dest
 }
 
 // TripsNeedingPlaceReconcile returns trips not yet swept by the
-// place-reconciliation pass that have at least one geocoded plan endpoint, so
-// their flag (and a possibly origin-biased destination) can be re-derived from
-// where they spend their time. The marker (place_reconciled) keeps this a
+// place-reconciliation pass that have at least one geocoded plan endpoint
+// other than parking, which places no one, so their flag (and a possibly
+// origin-biased destination) can be re-derived from where they spend their
+// time. The marker (place_reconciled) keeps this a
 // one-shot per trip, so restarts don't re-geocode the whole history.
 func (s *Store) TripsNeedingPlaceReconcile(ctx context.Context) ([]*Trip, error) {
 	rows, err := s.pool.Query(ctx,
@@ -264,6 +265,7 @@ func (s *Store) TripsNeedingPlaceReconcile(ctx context.Context) ([]*Trip, error)
 		     SELECT 1 FROM plans pl
 		       JOIN plan_parts part ON part.plan_id = pl.id
 		      WHERE pl.trip_id = t.id AND part.dismissed_at IS NULL
+		        AND pl.type <> 'parking'
 		        AND (part.start_lat IS NOT NULL OR part.end_lat IS NOT NULL))
 		 ORDER BY id`)
 	if err != nil {
@@ -291,8 +293,8 @@ func (s *Store) MarkTripPlaceReconciled(ctx context.Context, tripID int64) error
 }
 
 // TripsNeedingDestination returns trips with no destination set that have at
-// least one geocoded plan endpoint, so a destination can be derived from where
-// the trip spends its time. Used by the startup backfill.
+// least one geocoded plan endpoint other than parking, so a destination can be
+// derived from where the trip spends its time. Used by the startup backfill.
 func (s *Store) TripsNeedingDestination(ctx context.Context) ([]*Trip, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT `+tripColumns+`, COALESCE(share_all_friends_role, '') FROM trips t
@@ -301,6 +303,7 @@ func (s *Store) TripsNeedingDestination(ctx context.Context) ([]*Trip, error) {
 		     SELECT 1 FROM plans pl
 		       JOIN plan_parts part ON part.plan_id = pl.id
 		      WHERE pl.trip_id = t.id AND part.dismissed_at IS NULL
+		        AND pl.type <> 'parking'
 		        AND (part.start_lat IS NOT NULL OR part.end_lat IS NOT NULL))
 		 ORDER BY id`)
 	if err != nil {

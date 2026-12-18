@@ -766,13 +766,15 @@ type TripPartDwell struct {
 // transfers at either end — rather than from a freeform name. Ordered
 // chronologically (earliest part first, id as a deterministic tie-break) so the
 // derivation can treat the first plotted endpoint as the trip's origin and
-// break weight ties toward the earliest part.
+// break weight ties toward the earliest part. Parking is left out: a car left
+// at the home airport for a fortnight says nothing about where the trip went.
 func (s *Store) TripPartDwells(ctx context.Context, tripID int64) ([]TripPartDwell, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT part.starts_at, part.ends_at, part.start_lat, part.start_lon, part.end_lat, part.end_lon
 		   FROM plan_parts part
 		   JOIN plans pl ON pl.id = part.plan_id
 		  WHERE pl.trip_id = $1 AND part.dismissed_at IS NULL
+		    AND pl.type <> 'parking'
 		  ORDER BY part.starts_at NULLS LAST, part.id`, tripID)
 	if err != nil {
 		return nil, err
