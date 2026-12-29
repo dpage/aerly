@@ -753,11 +753,17 @@ func (s *Store) PlansByTrip(ctx context.Context, tripID int64) ([]*Plan, error) 
 
 // TripPartDwell pairs a live plan part's duration with its geocoded endpoint
 // coordinates, for time-weighted trip-country derivation. Seconds is the part's
-// span (ends_at − starts_at), or 0 when it's open-ended/instantaneous. Coords
-// holds the part's geocoded endpoints (start then end where present), 0–2 of them.
+// span (ends_at − starts_at), or 0 when it's open-ended/instantaneous. Start
+// and End are its geocoded endpoints, nil when not plotted; at least one is set.
+// StartsAt and EndsAt are the span itself, so the time between one part and the
+// next can be worked out; EndsAt is nil when it's open-ended. PlanType tells a
+// journey with one end plotted from a stay at a single place.
 type TripPartDwell struct {
-	Seconds float64
-	Coords  [][2]float64
+	PlanType   string
+	Seconds    float64
+	Start, End *[2]float64
+	StartsAt   time.Time
+	EndsAt     *time.Time
 }
 
 // TripPartDwells returns the duration and geocoded endpoints of a trip's live
@@ -765,12 +771,12 @@ type TripPartDwell struct {
 // plans actually spend time — a week-long hotel stay outweighs the brief
 // transfers at either end — rather than from a freeform name. Ordered
 // chronologically (earliest part first, id as a deterministic tie-break) so the
-// derivation can treat the first plotted endpoint as the trip's origin and
+// derivation can find the trip's origin, measure the time between journeys and
 // break weight ties toward the earliest part. Parking is left out: a car left
 // at the home airport for a fortnight says nothing about where the trip went.
 func (s *Store) TripPartDwells(ctx context.Context, tripID int64) ([]TripPartDwell, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT part.starts_at, part.ends_at, part.start_lat, part.start_lon, part.end_lat, part.end_lon
+		`SELECT pl.type, part.starts_at, part.ends_at, part.start_lat, part.start_lon, part.end_lat, part.end_lon
 		   FROM plan_parts part
 		   JOIN plans pl ON pl.id = part.plan_id
 		  WHERE pl.trip_id = $1 AND part.dismissed_at IS NULL
@@ -782,24 +788,26 @@ func (s *Store) TripPartDwells(ctx context.Context, tripID int64) ([]TripPartDwe
 	defer rows.Close()
 	var out []TripPartDwell
 	for rows.Next() {
-		var startsAt, endsAt *time.Time
+		var planType string
+		var startsAt time.Time
+		var endsAt *time.Time
 		var sLat, sLon, eLat, eLon *float64
-		if err := rows.Scan(&startsAt, &endsAt, &sLat, &sLon, &eLat, &eLon); err != nil {
+		if err := rows.Scan(&planType, &startsAt, &endsAt, &sLat, &sLon, &eLat, &eLon); err != nil {
 			return nil, err
 		}
-		var d TripPartDwell
-		if startsAt != nil && endsAt != nil {
-			if sec := endsAt.Sub(*startsAt).Seconds(); sec > 0 {
+		d := TripPartDwell{PlanType: planType, StartsAt: startsAt, EndsAt: endsAt}
+		if endsAt != nil {
+			if sec := endsAt.Sub(startsAt).Seconds(); sec > 0 {
 				d.Seconds = sec
 			}
 		}
 		if sLat != nil && sLon != nil {
-			d.Coords = append(d.Coords, [2]float64{*sLat, *sLon})
+			d.Start = &[2]float64{*sLat, *sLon}
 		}
 		if eLat != nil && eLon != nil {
-			d.Coords = append(d.Coords, [2]float64{*eLat, *eLon})
+			d.End = &[2]float64{*eLat, *eLon}
 		}
-		if len(d.Coords) > 0 {
+		if d.Start != nil || d.End != nil {
 			out = append(out, d)
 		}
 	}

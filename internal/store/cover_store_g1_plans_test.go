@@ -292,7 +292,7 @@ func TestG1TripPartDwells(t *testing.T) {
 	if len(dwells) != 1 {
 		t.Fatalf("expected 1 dwell (coords-bearing only), got %d: %+v", len(dwells), dwells)
 	}
-	if dwells[0].Seconds <= 0 || len(dwells[0].Coords) != 2 {
+	if dwells[0].Seconds <= 0 || dwells[0].Start == nil || dwells[0].End == nil {
 		t.Fatalf("dwell should carry a span and two coords: %+v", dwells[0])
 	}
 }
