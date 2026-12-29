@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -140,6 +141,14 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 				leg(0, 1, ptHome, ptAbroad), leg(49, 1, ptAbroad, ptHome),
 				leg(150, 1, ptHome, ptAbroad), leg(200, 1, ptAbroad, ptHome),
 			}, "ie", "Testford, Ireland"},
+		{"a day abroad only once local travel is counted", "Testville, France",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad), leg(24, 2, ptAbroad, ptAbroadCity)}, "ie", ""},
+		{"a day's stopover, keeping the stated destination", "Testburgh, UK",
+			[]layoverPart{
+				leg(0, 2, ptHome, ptLayover), leg(32, 2, ptLayover, ptUKCity), leg(90, 1, ptUKCity, ptHome),
+			}, "de", ""},
+		{"a day-long journey with only its layover end plotted", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), {"train", 3, 30, [][2]float64{ptLayover}}}, "gb", ""},
 		{"day trip abroad", "",
 			[]layoverPart{leg(0, 1, ptHome, ptAbroad), leg(9, 1, ptAbroad, ptHome)}, "ie", "Testford, Ireland"},
 		{"one way abroad", "Testford, Ireland",
@@ -183,5 +192,59 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 			e.api.ReconcileTripPlaces(ctx)
 			check("reconciled")
 		})
+	}
+}
+
+// flakyCountryGeocoder fails the stated destination's lookup whilst down.
+type flakyCountryGeocoder struct {
+	fakeGeocoder
+	down *bool
+}
+
+func (f flakyCountryGeocoder) GeocodeCountry(ctx context.Context, q string) (string, bool, error) {
+	if *f.down {
+		return "", false, errors.New("lookup failed")
+	}
+	return f.fakeGeocoder.GeocodeCountry(ctx, q)
+}
+
+// TestTripCountryDestinationLookupFails checks a failed lookup of the stated
+// destination stores nothing, neither the layover's flag nor the "no country"
+// marker, and that every path puts the flag right once lookups work again.
+func TestTripCountryDestinationLookupFails(t *testing.T) {
+	e := setup(t, nil, nil)
+	down := true
+	e.api.Geocoder = flakyCountryGeocoder{layoverGeocoder, &down}
+	ctx := context.Background()
+	uid := e.user(t, "testuser", false)
+	const dest = "Testburgh, UK"
+	trip := layoverTrip(t, e, uid, dest, []layoverPart{
+		leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity),
+	})
+	passes := map[string]func(){
+		"country backfill": func() { e.api.BackfillTripCountries(ctx) },
+		"import":           func() { e.api.deriveAndStoreTripPlace(ctx, trip) },
+		"reconcile":        func() { e.api.ReconcileTripPlaces(ctx) },
+	}
+	for _, tc := range []struct {
+		down bool
+		want string
+	}{{true, ""}, {false, "gb"}} {
+		down = tc.down
+		for name, run := range passes {
+			if err := e.store.SetTripCountry(ctx, trip.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+			trip.CountryCode = ""
+			run()
+			got, err := e.store.TripByID(ctx, trip.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.CountryCode != tc.want || got.Destination != dest {
+				t.Errorf("%s, lookups down=%v: country = %q, destination = %q; want %q, %q",
+					name, tc.down, got.CountryCode, got.Destination, tc.want, dest)
+			}
+		}
 	}
 }

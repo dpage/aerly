@@ -57,7 +57,10 @@ func (a *API) deriveTripCountryAsync(tripID int64) {
 		if err != nil || t.CountryCode != "" {
 			return
 		}
-		code, ok := a.deriveTripCountry(ctx, t)
+		code, ok, err := a.deriveTripCountry(ctx, t)
+		if err != nil {
+			return
+		}
 		if !ok {
 			code = tripCountryUnknown
 		}
@@ -78,6 +81,9 @@ type awayResult struct {
 	coord    [2]float64
 	hasCoord bool
 	origin   string // the first journey's departure country
+	// returned is set when the trip came back into the origin country and
+	// stayed, so a destination there may well be right.
+	returned bool
 }
 
 // tripAway decides which country a trip goes to, from its plan parts'
@@ -95,7 +101,8 @@ type awayResult struct {
 //  4. The heaviest country other than the origin (a day trip, or a flight out
 //     with nothing recorded after it), then the origin itself.
 //
-// ok is false when nothing is plotted.
+// ok is false when nothing is plotted, or when the stated destination was needed
+// but couldn't be looked up: guessing without it could store a layover for good.
 func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
 	if a.Geocoder == nil {
 		return awayResult{}, false
@@ -108,18 +115,23 @@ func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
 	if len(s.order) == 0 {
 		return awayResult{}, false
 	}
+	returned := s.returnStay >= minAwayStay.Seconds()
 	result := func(code string) (awayResult, bool) {
 		coord, plotted := s.repCoord[code]
-		return awayResult{code: code, coord: coord, hasCoord: plotted, origin: s.origin}, true
+		return awayResult{code: code, coord: coord, hasCoord: plotted, origin: s.origin, returned: returned}, true
 	}
 	if code := s.heaviestAway(minAwayStay.Seconds()); code != "" {
 		return result(code)
 	}
-	if code, ok := a.statedCountry(ctx, t); ok {
+	code, ok, err := a.statedCountry(ctx, t)
+	if err != nil {
+		return awayResult{}, false
+	}
+	if ok {
 		return result(code)
 	}
-	if s.returnStay >= minAwayStay.Seconds() {
-		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true, origin: s.origin}, true
+	if returned {
+		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true, origin: s.origin, returned: true}, true
 	}
 	if code := s.heaviestAway(0); code != "" {
 		return result(code)
@@ -185,8 +197,10 @@ func (a *API) tripStays(ctx context.Context, dwells []store.TripPartDwell) tripS
 				longest[code], s.repCoord[code] = w, c
 			}
 		}
-		// The part was spent in one country unless its ends say otherwise.
-		if first := codes[0]; first != "" && first == codes[len(codes)-1] {
+		// The part was spent in one country unless its ends say otherwise, or
+		// it is a journey with an end missing, which could be anywhere.
+		halfJourney := isJourney(d.PlanType) && len(d.Coords) < 2
+		if first := codes[0]; !halfJourney && first != "" && first == codes[len(codes)-1] {
 			s.stay[first] = max(s.stay[first], d.Seconds)
 		}
 		if len(d.Coords) == 2 && d.Coords[0] != d.Coords[1] {
@@ -210,6 +224,11 @@ func (a *API) tripStays(ctx context.Context, dwells []store.TripPartDwell) tripS
 	return s
 }
 
+// isJourney reports whether a plan type moves the traveller from place to place.
+func isJourney(planType string) bool {
+	return planType == "flight" || planType == "train" || planType == "ground"
+}
+
 // countryLeg is a part that moves between two distinct points. from and to are
 // their countries, "" when unknown.
 type countryLeg struct {
@@ -220,8 +239,8 @@ type countryLeg struct {
 
 // addVisits works out the time spent in each country from the journeys either
 // side of it: a visit starts when a journey crosses into a country and lasts
-// until the last journey to set off from there, however much local travel comes
-// between. The legs must be in chronological order. A visit nothing departs
+// until a journey leaves it, or the last local journey ends, however much local
+// travel comes between. The legs must be in chronological order. A visit nothing departs
 // from has no known length and is left out.
 func (s *tripStays) addVisits(legs []countryLeg) {
 	var in string // the country being visited, "" when not known
@@ -229,7 +248,11 @@ func (s *tripStays) addVisits(legs []countryLeg) {
 	var entry [2]float64
 	for _, l := range legs {
 		if in != "" && l.from == in {
-			length := l.dwell.StartsAt.Sub(since).Seconds()
+			until := l.dwell.StartsAt
+			if l.to == in && l.dwell.EndsAt != nil {
+				until = *l.dwell.EndsAt // local travel is part of the visit
+			}
+			length := until.Sub(since).Seconds()
 			s.stay[in] = max(s.stay[in], length)
 			s.weight[in] = max(s.weight[in], length)
 			if in == s.origin && length > s.returnStay {
@@ -267,22 +290,25 @@ func (s *tripStays) heaviestAway(minStay float64) string {
 // statedCountry geocodes the country of the trip's stated destination. It
 // deliberately NEVER geocodes the trip name: a freeform name like "50's,
 // Hopefully" matches a spurious place (a road in Oregon), flying the wrong flag.
-func (a *API) statedCountry(ctx context.Context, t *store.Trip) (string, bool) {
+// ok is false when none is stated or it has no country; err reports a failed
+// lookup, which is worth trying again.
+func (a *API) statedCountry(ctx context.Context, t *store.Trip) (string, bool, error) {
 	dest := strings.TrimSpace(t.Destination)
 	if dest == "" {
-		return "", false
+		return "", false, nil
 	}
 	code, ok, err := a.Geocoder.GeocodeCountry(ctx, dest)
-	return code, err == nil && ok && code != ""
+	return code, err == nil && ok && code != "", err
 }
 
 // deriveTripCountry picks a trip's flag country from where its plans take it
 // (see tripAway), or from the stated destination when nothing's plotted. ok is
 // false when nothing resolved (caller stores the "zz" sentinel so it isn't
-// re-queried forever).
-func (a *API) deriveTripCountry(ctx context.Context, t *store.Trip) (string, bool) {
+// re-queried forever), and err means the lookup failed, so the caller leaves
+// the flag as it is to be tried again.
+func (a *API) deriveTripCountry(ctx context.Context, t *store.Trip) (string, bool, error) {
 	if away, ok := a.tripAway(ctx, t); ok {
-		return away.code, true
+		return away.code, true, nil
 	}
 	return a.statedCountry(ctx, t)
 }
@@ -333,11 +359,11 @@ func (a *API) deriveAndStoreTripPlace(ctx context.Context, t *store.Trip) bool {
 			}
 		}
 	case t.CountryCode == "" || t.CountryCode == tripCountryUnknown:
-		c := ""
-		if dc, dok := a.deriveTripCountry(ctx, t); dok {
-			c = dc
+		c, dok, err := a.deriveTripCountry(ctx, t)
+		if err != nil {
+			return changed
 		}
-		if c == "" {
+		if !dok {
 			c = tripCountryUnknown
 		}
 		if t.CountryCode != c {
@@ -404,8 +430,8 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 	for _, t := range trips {
 		away, ok := a.tripAway(ctx, t)
 		if !ok {
-			// Nothing resolved this pass; leave it unmarked to retry once its
-			// parts plot, rather than freezing an underived flag.
+			// Nothing resolved this pass, or a lookup failed; leave it unmarked
+			// to retry later, rather than freezing an underived flag.
 			continue
 		}
 		changed := false
@@ -417,8 +443,9 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 			}
 		}
 		// Repair only an origin-biased destination: it resolves to the origin
-		// country while the trip clearly goes elsewhere.
-		if dest := strings.TrimSpace(t.Destination); dest != "" && away.origin != "" && away.code != away.origin {
+		// country while the trip clearly goes elsewhere, and doesn't come back
+		// to stay.
+		if dest := strings.TrimSpace(t.Destination); dest != "" && away.origin != "" && away.code != away.origin && !away.returned {
 			if cur, ok, err := a.Geocoder.GeocodeCountry(ctx, dest); err == nil && ok && cur == away.origin {
 				if place, _, ok, err := a.Geocoder.ReversePlace(ctx, away.coord[0], away.coord[1]); err == nil && ok && place != "" && place != dest {
 					if err := a.Store.OverwriteTripDestination(ctx, t.ID, place); err == nil {
@@ -456,7 +483,11 @@ func (a *API) BackfillTripCountries(ctx context.Context) {
 	}
 	var fixed int
 	for _, t := range trips {
-		code, ok := a.deriveTripCountry(ctx, t)
+		code, ok, err := a.deriveTripCountry(ctx, t)
+		if err != nil {
+			slog.Warn("country backfill: lookup failed", "err", err, "trip", t.ID)
+			continue
+		}
 		if !ok {
 			code = tripCountryUnknown
 		}
