@@ -22,8 +22,11 @@ export function textWidth(text: string, size: number): number {
 export function truncate(text: string, size: number, width: number): string {
   if (textWidth(text, size) <= width) return text;
   const chars = [...text];
-  while (chars.length > 0 && textWidth(`${chars.join('')}…`, size) > width) chars.pop();
-  return `${chars.join('').trimEnd()}…`;
+  // The whole string is too wide, so this stops before the end of it.
+  let used = charWidth('…');
+  let kept = 0;
+  while ((used += charWidth(chars[kept])) * size <= width) kept += 1;
+  return `${chars.slice(0, kept).join('').trimEnd()}…`;
 }
 
 /** The largest size, up to `size` and no smaller than `min`, at which the

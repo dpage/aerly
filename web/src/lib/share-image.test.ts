@@ -50,8 +50,10 @@ describe('svgToPng', () => {
     loads = false;
     await expect(svgToPng(svg(), 1, 1)).rejects.toThrow('Could not draw the card.');
     loads = true;
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => cb(null));
+    await expect(svgToPng(svg(), 1, 1)).rejects.toThrow('Could not draw the card.');
+    context.mockReturnValue({ drawImage: vi.fn() } as never);
     await expect(svgToPng(svg(), 1, 1)).rejects.toThrow('Could not save the card.');
   });
 });
