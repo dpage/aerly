@@ -90,43 +90,52 @@ type awayResult struct {
 //     least minAwayStay. The origin is passed over even when it is heavier, so
 //     a trip that starts with days at home, or passes back through home
 //     between two visits, still flies the away flag.
-//  2. The country of the trip's stated destination. By now every other country
-//     was only passed through, so what the traveller says beats a layover.
+//  2. The country of the trip's stated destination, if the trip has plans there
+//     or the destination names it (see statedCountryNamed). By now every other
+//     country was only passed through, so what the traveller says beats a
+//     layover.
 //  3. The origin, when the trip left it, came back and stayed: a destination in
 //     the home country reached by changing planes abroad.
 //  4. The heaviest country other than the origin (a day trip, or a flight out
 //     with nothing recorded after it), then the origin itself.
 //
-// ok is false when nothing is plotted, or when the stated destination was needed
-// but couldn't be looked up: guessing without it could store a layover for good.
-func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
+// ok is false when nothing is plotted. err means a lookup it depended on failed,
+// most often the stated destination's: guessing without it could store a layover,
+// or a country the trip never visits, for good.
+func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool, error) {
 	if a.Geocoder == nil {
-		return awayResult{}, false
+		return awayResult{}, false, nil
 	}
 	dwells, err := a.Store.TripPartDwells(ctx, t.ID)
 	if err != nil || len(dwells) == 0 {
-		return awayResult{}, false
+		return awayResult{}, false, err
 	}
 	s := a.tripStays(ctx, dwells)
 	if len(s.order) == 0 {
-		return awayResult{}, false
+		return awayResult{}, false, nil
 	}
-	result := func(code string) (awayResult, bool) {
+	result := func(code string) (awayResult, bool, error) {
 		coord, plotted := s.repCoord[code]
-		return awayResult{code: code, coord: coord, hasCoord: plotted}, true
+		return awayResult{code: code, coord: coord, hasCoord: plotted}, true, nil
 	}
 	if code := s.heaviestAway(minAwayStay.Seconds()); code != "" {
 		return result(code)
 	}
 	code, ok, err := a.statedCountry(ctx, t)
 	if err != nil {
-		return awayResult{}, false
+		return awayResult{}, false, err
+	}
+	if ok && s.weight[code] == 0 {
+		// Nothing in the trip is there, so make sure of it.
+		if ok, err = a.statedCountryNamed(ctx, t); err != nil {
+			return awayResult{}, false, err
+		}
 	}
 	if ok {
 		return result(code)
 	}
 	if s.returnStay >= minAwayStay.Seconds() {
-		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true}, true
+		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true}, true, nil
 	}
 	if code := s.heaviestAway(0); code != "" {
 		return result(code)
@@ -324,14 +333,46 @@ func (a *API) statedCountry(ctx context.Context, t *store.Trip) (string, bool, e
 	return code, err == nil && ok && code != "", err
 }
 
+// countryShortNames gives the other names people use for a country, in lower
+// case, by the name the geocoder uses.
+var countryShortNames = map[string][]string{
+	"united kingdom":           {"uk"},
+	"united states of america": {"united states", "usa", "us"},
+}
+
+// statedCountryNamed reports whether the trip's stated destination ends with the
+// name of the country it was looked up to be in ("Lyon, France"). A bare place
+// name often exists in several countries, and the geocoder's first match can be
+// one the trip goes nowhere near: "Mora, Northern Cyprus" matches Mora in Spain.
+func (a *API) statedCountryNamed(ctx context.Context, t *store.Trip) (bool, error) {
+	dest := strings.TrimSpace(t.Destination)
+	// The same query as GeocodeCountry makes, so the geocoder has it cached.
+	cands, err := a.Geocoder.Candidates(ctx, geocode.Query{Text: dest, Limit: 1})
+	if err != nil || len(cands) == 0 {
+		return false, err
+	}
+	formatted := cands[0].Formatted
+	country := strings.ToLower(strings.TrimSpace(formatted[strings.LastIndex(formatted, ",")+1:]))
+	if country == "" {
+		return false, nil
+	}
+	dest = " " + strings.ToLower(strings.ReplaceAll(dest, ",", " "))
+	for _, name := range append([]string{country}, countryShortNames[country]...) {
+		if strings.HasSuffix(dest, " "+name) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // deriveTripCountry picks a trip's flag country from where its plans take it
 // (see tripAway), or from the stated destination when nothing's plotted. ok is
 // false when nothing resolved (caller stores the "zz" sentinel so it isn't
 // re-queried forever), and err means the lookup failed, so the caller leaves
 // the flag as it is to be tried again.
 func (a *API) deriveTripCountry(ctx context.Context, t *store.Trip) (string, bool, error) {
-	if away, ok := a.tripAway(ctx, t); ok {
-		return away.code, true, nil
+	if away, ok, err := a.tripAway(ctx, t); ok || err != nil {
+		return away.code, ok, err
 	}
 	return a.statedCountry(ctx, t)
 }
@@ -343,8 +384,8 @@ func (a *API) deriveTripCountry(ctx context.Context, t *store.Trip) (string, boo
 // country may still be known, from the stated destination. A no-op without a
 // geocoder.
 func (a *API) deriveTripDestination(ctx context.Context, t *store.Trip) (string, string, bool) {
-	away, ok := a.tripAway(ctx, t)
-	if !ok || !away.hasCoord {
+	away, ok, err := a.tripAway(ctx, t)
+	if err != nil || !ok || !away.hasCoord {
 		return "", away.code, false
 	}
 	place, code, ok, err := a.Geocoder.ReversePlace(ctx, away.coord[0], away.coord[1])
@@ -449,8 +490,8 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 	}
 	var flags int
 	for _, t := range trips {
-		away, ok := a.tripAway(ctx, t)
-		if !ok {
+		away, ok, err := a.tripAway(ctx, t)
+		if err != nil || !ok {
 			// Nothing resolved this pass, or a lookup failed; leave it unmarked
 			// to retry later, rather than freezing an underived flag.
 			continue
