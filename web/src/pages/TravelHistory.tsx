@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Box, CircularProgress, Paper, Typography } from '@mui/material';
+import { useSearchParams } from 'react-router-dom';
+import { Alert, Box, CircularProgress, Paper, Stack, Typography } from '@mui/material';
 
 import { api } from '../api/client';
 import type { TravelHistoryResponse } from '../api/types';
 import { errorMessage } from '../state/helpers';
 import { useStore } from '../state/store';
 import { viewerZone } from '../lib/time';
-import { todayIn, yearRange } from '../lib/travel/dates';
-import { periodYear } from '../lib/travel/period';
+import { todayIn, yearOf, yearRange } from '../lib/travel/dates';
+import { periodYear, type Period } from '../lib/travel/period';
 import { buildReport, type Filters } from '../lib/travel/figures';
 import { prepare } from '../lib/travel/prepare';
 import { daysPerCountry, schengenCheck } from '../lib/travel/presence';
+import { rewindYears } from '../lib/travel/rewind';
 import FilterBar from '../components/travel/FilterBar';
 import HeadlineTiles from '../components/travel/HeadlineTiles';
 import YearChart from '../components/travel/YearChart';
@@ -19,6 +21,7 @@ import GettingAroundSection from '../components/travel/GettingAroundSection';
 import StaysSection from '../components/travel/StaysSection';
 import TravelMap from '../components/travel/TravelMap';
 import DaysPerCountrySection from '../components/travel/DaysPerCountrySection';
+import RewindMenu from '../components/rewind/RewindMenu';
 import { plural } from '../components/travel/format';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -34,15 +37,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+// The period a ?year= link opens on, as Aerly Rewind's does; all time without one.
+function linkedPeriod(year: string | null, today: string): Period {
+  if (year === null || !/^\d{4}$/.test(year)) return 'all';
+  const back = yearOf(today) - Number(year);
+  if (back === 0) return 'thisYear';
+  if (back === 1) return 'lastYear';
+  return yearRange(Number(year));
+}
+
 /** Travel history: where you have been (or are going), from every trip's plans. */
 export default function TravelHistory() {
   const hideMaps = useStore((s) => s.me?.hide_maps ?? false);
   const [data, setData] = useState<TravelHistoryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<Filters>({ period: 'all', when: 'past', search: '' });
   // The viewer's local date, fixed for the visit so the figures don't shift
   // under them at midnight.
   const today = useMemo(() => todayIn(viewerZone()), []);
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => ({
+    period: linkedPeriod(params.get('year'), today),
+    when: 'past',
+    search: '',
+  }));
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +81,7 @@ export default function TravelHistory() {
     () => (prep ? buildReport(prep, filters, today) : null),
     [prep, filters, today],
   );
+  const years = useMemo(() => (prep ? rewindYears(prep, today) : []), [prep, today]);
   // Days per country follow the period but not the search: a count of only
   // some trips would be wrong for the questions it answers.
   const days = useMemo(
@@ -77,9 +95,18 @@ export default function TravelHistory() {
 
   return (
     <Box sx={{ maxWidth: 960, mx: 'auto', p: { xs: 1.5, sm: 3 } }}>
-      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        Travel history
-      </Typography>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        spacing={1}
+        sx={{ mb: 2 }}
+      >
+        <Typography variant="h5" component="h1">
+          Travel history
+        </Typography>
+        {years.length > 0 && <RewindMenu years={years} />}
+      </Stack>
       {error ? (
         <Alert severity="error" role="alert">
           {error}

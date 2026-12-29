@@ -7,14 +7,10 @@ import maplibregl, {
 } from 'maplibre-gl';
 import { Box } from '@mui/material';
 
+import { COUNTRIES_URL } from '../../lib/travel/world-map';
 import type { MapData, MapPin } from '../../lib/travel/figures';
 import { osmRasterStyle } from '../../lib/map-style';
 import { plural } from './format';
-
-/** Natural Earth 110m country outlines (public domain), with the lowercase ISO
- * code in properties.iso. Served from web/public and fetched only when the map
- * is shown. Small countries missing at this scale still get city pins. */
-export const COUNTRIES_URL = '/countries-110m.json';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const COUNTRY_LAYER = 'travel-countries';

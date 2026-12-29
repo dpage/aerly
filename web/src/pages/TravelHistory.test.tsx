@@ -95,9 +95,9 @@ function sample(): TravelHistoryResponse {
   );
 }
 
-function renderPage() {
+function renderPage(path = '/history') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <TravelHistory />
     </MemoryRouter>,
   );
@@ -243,5 +243,31 @@ describe('TravelHistory', () => {
     unmount();
     resolve(sample());
     await waitFor(() => expect(h.travelHistory).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ['2026', 'This year'],
+    ['2025', 'Last year'],
+    ['2024', 'Custom dates'],
+    ['nonsense', 'All time'],
+  ])('opens on the period ?year=%s asks for', async (year, period) => {
+    h.travelHistory.mockResolvedValue(sample());
+    renderPage(`/history?year=${year}`);
+    await loaded();
+    expect(screen.getByRole('combobox', { name: 'Period' })).toHaveTextContent(period);
+  });
+
+  it('offers a Rewind for each year travelled in so far', async () => {
+    h.travelHistory.mockResolvedValue(sample());
+    renderPage();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Aerly Rewind' }));
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((i) => i.getAttribute('href'))).toEqual([
+      '/history/rewind/2026',
+      '/history/rewind/2025',
+    ]);
+    fireEvent.keyDown(items[0], { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 });

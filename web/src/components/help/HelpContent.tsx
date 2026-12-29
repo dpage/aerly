@@ -544,6 +544,14 @@ export const HELP_PAGES: HelpPage[] = [
           title="Days per country"
           description="Counts the days you were in each country, and downloads them as a CSV file. A day counts in every country your plans put you in that day: the start and end of each plan, and every day of a stay, so a travel day can count in two. A day with nothing recorded is inferred where it can be: when a journey arrives in a country and the trip's next journey leaves from that same country, the days in between count there, and a plan with no place (a hotel that was never found on the map, say) counts in the trip's country. A plan with a place always comes first, and the page and the CSV say which days were inferred; a day that still can't be placed shows as having no location recorded. It follows the period but not the search. The Schengen check counts the days in Schengen area countries, inferred days included, in the 180 days up to the end of the period, against the 90-day limit, and says how many of those were inferred and how many days of your trips in that window have no location recorded, since those could make the count too low."
         />
+        <FeatureItem
+          title="Aerly Rewind"
+          description="A year of your travels as a set of full-screen cards: how far you went, how it compares with the year before, your top cities, a map, the year's totals and your totals since you started. Choose Aerly Rewind on the Travel history page and pick any year you travelled in; from 26 December to 31 January your trip list offers the latest one too, until you dismiss it. Swipe, use the arrow keys or the buttons under the card to move between cards. The figures are the same as Travel history's, so a year that isn't over counts only the dates up to today and is compared with the same dates a year earlier. The map card is left out if you've turned maps off in Preferences."
+        />
+        <FeatureItem
+          title="Sharing a Rewind card"
+          description="Share turns the card you're looking at into an image and opens your device's share sheet, or downloads the image if your browser can't share files. The image shows only what's on the card, it's made on your device, and nothing is published by Aerly."
+        />
         <HelpTip>
           Days per country and the Schengen check are only as good as your plans: a missing or wrong
           plan makes the count wrong, and neither is legal or tax advice.

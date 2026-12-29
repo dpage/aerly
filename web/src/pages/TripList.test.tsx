@@ -35,12 +35,19 @@ vi.mock('../state/store', () => ({
 }));
 
 vi.mock('../api/client', () => ({
-  api: { listTrips: vi.fn(), importTrip: vi.fn(), exportTripsPdf: vi.fn(), getTrip: vi.fn() },
+  api: {
+    listTrips: vi.fn(),
+    importTrip: vi.fn(),
+    exportTripsPdf: vi.fn(),
+    getTrip: vi.fn(),
+    travelHistory: vi.fn(),
+  },
 }));
 
 const pwa = vi.hoisted(() => ({ online: true }));
 vi.mock('../pwa', () => ({ useOnlineStatus: () => pwa.online }));
 
+import { rewindSample } from '../test/rewind-fixtures';
 import TripList from './TripList';
 import { api } from '../api/client';
 
@@ -102,6 +109,7 @@ beforeEach(() => {
   mockApiListTrips.mockResolvedValue([]);
   mockExportTripsPdf.mockResolvedValue(undefined);
   mockGetTrip.mockResolvedValue({ plans: [] });
+  vi.mocked(api.travelHistory).mockRejectedValue(new Error('not stubbed'));
   window.localStorage.clear();
 });
 
@@ -1030,5 +1038,20 @@ describe('TripList', () => {
     await userEvent.click(screen.getByRole('button', { name: /more actions/i }));
     await userEvent.click(screen.getByRole('menuitem', { name: /download pdf/i }));
     expect(mockExportTripsPdf).toHaveBeenCalledWith([1]);
+  });
+
+  it('offers the Aerly Rewind on your own trips only', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T12:00:00Z') });
+    try {
+      vi.mocked(api.travelHistory).mockResolvedValue(rewindSample());
+      state.trips = [trip({ viewer_is_passenger: true })];
+      const view = renderList('mine');
+      expect(await screen.findByRole('link', { name: 'Open Aerly Rewind' })).toBeInTheDocument();
+      view.unmount();
+      renderList('friends');
+      expect(api.travelHistory).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

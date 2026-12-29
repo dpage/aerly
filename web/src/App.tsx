@@ -35,6 +35,7 @@ import Tracker from './pages/Tracker';
 // bundling it with the rest of the app pushed the main chunk past the service
 // worker's 2 MiB precache limit, which fails the production build.
 const TravelHistory = lazy(() => import('./pages/TravelHistory'));
+const Rewind = lazy(() => import('./pages/Rewind'));
 
 export default function App() {
   const auth = useStore((s) => s.auth);
@@ -246,6 +247,15 @@ export default function App() {
             }
           />
         </Route>
+        {/* Outside the Layout: the cards fill the whole screen. */}
+        <Route
+          path="history/rewind/:year"
+          element={
+            <Suspense fallback={null}>
+              <Rewind />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );

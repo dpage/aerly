@@ -86,6 +86,7 @@ vi.mock('./pages/TripMap', () => ({ default: () => <div>TRIP_MAP</div> }));
 vi.mock('./pages/TripExplore', () => ({ default: () => <div>TRIP_EXPLORE</div> }));
 vi.mock('./pages/Tracker', () => ({ default: () => <div>TRACKER</div> }));
 vi.mock('./pages/TravelHistory', () => ({ default: () => <div>TRAVEL_HISTORY</div> }));
+vi.mock('./pages/Rewind', () => ({ default: () => <div>REWIND</div> }));
 vi.mock('./components/Login', () => ({ default: () => <div>LOGIN</div> }));
 vi.mock('./components/PrivacyPolicy', () => ({ default: () => <div>PRIVACY_POLICY</div> }));
 vi.mock('./components/TermsOfService', () => ({ default: () => <div>TERMS_OF_SERVICE</div> }));
@@ -288,6 +289,14 @@ describe('App', () => {
     state.auth = 'authenticated';
     render(<App />);
     expect(await screen.findByText('TRAVEL_HISTORY')).toBeInTheDocument();
+  });
+
+  it('renders a Rewind full screen at /history/rewind/:year', async () => {
+    window.history.pushState({}, '', '/history/rewind/2026');
+    state.auth = 'authenticated';
+    render(<App />);
+    expect(await screen.findByText('REWIND')).toBeInTheDocument();
+    expect(screen.queryByText('LAYOUT')).toBeNull();
   });
 
   it('renders PrivacyPolicy at /privacy without waiting for auth', () => {
