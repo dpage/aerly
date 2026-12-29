@@ -15,6 +15,7 @@ import {
   NEW_YORK,
   PARIS,
   ROME,
+  ZAGREB,
   travelPart,
   travelResponse,
 } from '../../test/travel-fixtures';
@@ -553,5 +554,173 @@ describe('visits', () => {
       ]),
     );
     expect(visitKeys(only(p.trips))).toEqual(['2025-05-01 it|rome']);
+  });
+});
+
+describe('visits: arriving home', () => {
+  const countryOnly = (place: FixturePlace): FixturePlace => ({ ...place, city: '' });
+
+  // Day trips by train from a city and back, numbered from `trip`.
+  function dayTrips(home: FixturePlace, away: FixturePlace, year: number, trip: number, n = 3) {
+    return Array.from({ length: n }, (_, i) => {
+      const day = `${year}-0${i + 1}-10`;
+      const leg = { trip: trip + i, type: 'train' as const };
+      return [
+        travelPart({ ...leg, start: `${day}T08:00`, end: `${day}T10:00`, from: home, to: away }),
+        travelPart({ ...leg, start: `${day}T18:00`, end: `${day}T20:00`, from: away, to: home }),
+      ];
+    }).flat();
+  }
+
+  function visitsOf(parts: ReturnType<typeof travelPart>[], trip = 1): string[] {
+    const t = prepare(travelResponse(parts)).tripById.get(trip);
+    expect(t).toBeDefined();
+    return visitKeys(t as PreparedTrip);
+  }
+
+  // Out by air, then home by air and a bus, as trip 1.
+  function trip(start: FixturePlace, end: FixturePlace) {
+    return [
+      travelPart({
+        type: 'ground',
+        start: '2025-05-01T06:00',
+        end: '2025-05-01T07:00',
+        from: start,
+        to: PARIS,
+      }),
+      travelPart({ start: '2025-05-01T09:00', end: '2025-05-01T11:00', from: PARIS, to: ROME }),
+      travelPart({ start: '2025-05-04T09:00', end: '2025-05-04T11:00', from: ROME, to: PARIS }),
+      travelPart({
+        type: 'ground',
+        start: '2025-05-04T12:00',
+        end: '2025-05-04T14:00',
+        from: PARIS,
+        to: end,
+      }),
+    ];
+  }
+
+  it('is not a visit when only the country is known at one end', () => {
+    expect(visitsOf(trip(ZAGREB, countryOnly(ZAGREB)))).toEqual(['2025-05-01 it|rome']);
+    expect(visitsOf(trip(countryOnly(ZAGREB), ZAGREB))).toEqual(['2025-05-01 it|rome']);
+  });
+
+  it('is a visit when the trip ends in another country, or another known city', () => {
+    expect(visitsOf(trip(ZAGREB, countryOnly(LONDON)))).toContain('2025-05-04 gb|');
+    // Home is known to be Lyon, so Paris is somewhere else in France.
+    expect(
+      visitsOf([
+        ...dayTrips(LYON, ROME, 2025, 10),
+        travelPart({
+          type: 'train',
+          start: '2025-05-01T06:00',
+          end: '2025-05-01T12:00',
+          from: countryOnly(LYON),
+          to: ROME,
+        }),
+        travelPart({
+          type: 'train',
+          start: '2025-05-04T06:00',
+          end: '2025-05-04T12:00',
+          from: ROME,
+          to: PARIS,
+        }),
+      ]),
+    ).toEqual(['2025-05-01 it|rome', '2025-05-04 fr|paris']);
+  });
+
+  it('counts a lone journey within the home country', () => {
+    expect(
+      visitsOf([
+        travelPart({
+          type: 'train',
+          start: '2025-05-01T06:00',
+          end: '2025-05-01T08:00',
+          from: LYON,
+          to: countryOnly(PARIS),
+        }),
+      ]),
+    ).toEqual(['2025-05-01 fr|']);
+  });
+
+  // The first recorded journey is the flight, but the last is the bus home.
+  const fromTheAirport = trip(ZAGREB, ZAGREB).slice(1);
+
+  it('is not a visit to the city most trips start from or end in', () => {
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2025, 10), ...fromTheAirport])).toEqual([
+      '2025-05-01 it|rome',
+    ]);
+    // Only the way home was recorded.
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2025, 10), fromTheAirport[2]])).toEqual([]);
+  });
+
+  it('needs enough trips around that time, and one city that stands out', () => {
+    const counted = '2025-05-04 hr|zagreb';
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2025, 10, 1), ...fromTheAirport])).toContain(
+      counted,
+    );
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2022, 10), ...fromTheAirport])).toContain(counted);
+    expect(
+      visitsOf([
+        ...dayTrips(ZAGREB, LYON, 2025, 10),
+        ...dayTrips(LONDON, LYON, 2025, 20, 4),
+        ...fromTheAirport,
+      ]),
+    ).toContain(counted);
+  });
+
+  it('does not take an airport city for home', () => {
+    const flights = dayTrips(LONDON, ROME, 2025, 10).map((p) => ({
+      ...p,
+      type: 'flight' as const,
+    }));
+    const toLondon = travelPart({
+      type: 'train',
+      start: '2025-05-01T08:00',
+      end: '2025-05-01T10:00',
+      from: LYON,
+      to: LONDON,
+    });
+    expect(visitsOf([...flights, toLondon])).toEqual(['2025-05-01 gb|london']);
+  });
+
+  it('does not take a city visited by train for home when most trips are by air', () => {
+    const flights = dayTrips(ROME, PARIS, 2025, 20, 4).map((p) => ({
+      ...p,
+      type: 'flight' as const,
+    }));
+    const toZagreb = travelPart({
+      start: '2025-05-01T08:00',
+      end: '2025-05-01T10:00',
+      from: ROME,
+      to: ZAGREB,
+    });
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2025, 10), ...flights, toZagreb])).toEqual([
+      '2025-05-01 hr|zagreb',
+    ]);
+  });
+
+  it('does not count a hire car collected at home, only where it is left', () => {
+    const hire = (to: FixturePlace) =>
+      travelPart({
+        type: 'vehicle_hire',
+        start: '2025-05-01T09:00',
+        end: '2025-05-04T09:00',
+        from: ZAGREB,
+        to,
+      });
+    const usual = dayTrips(ZAGREB, LYON, 2025, 10);
+    expect(visitsOf([...usual, hire(ZAGREB)])).toEqual([]);
+    expect(visitsOf([...usual, hire(ROME)])).toEqual(['2025-05-04 it|rome']);
+  });
+
+  it('still counts a stay in the home city', () => {
+    const stay = travelPart({
+      type: 'hotel',
+      start: '2025-05-01T15:00',
+      end: '2025-05-02T10:00',
+      from: ZAGREB,
+    });
+    expect(visitsOf([...dayTrips(ZAGREB, LYON, 2025, 10), stay])).toEqual(['2025-05-01 hr|zagreb']);
   });
 });

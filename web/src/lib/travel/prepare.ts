@@ -22,9 +22,16 @@ import { addDays, dateRange } from './dates';
  *   single-place part counts at its start, and at its end when that differs.
  *   Transport counts only where it arrives, and not then when the arrival is
  *   a connection (the trip's next transport leaves the same city within six
- *   hours with nothing else planned there in between) or is back where the
- *   trip's first journey left from (or, if that is unknown, where the last
- *   journey with a known end arrived).
+ *   hours with nothing else planned there in between) or is back home. A hire
+ *   car collected or returned at home is not a visit either.
+ * - Home is where the trip's first journey left from (or, if that is unknown,
+ *   where the last journey with a known end arrived), and also the traveller's
+ *   home city: the one that more than half of their trips within a year either
+ *   side start from or end in by train or ground transport. A trip that starts
+ *   and ends with flights counts against every city, since an airport's city is
+ *   often not where people live.
+ * - A trip's last journey also ends at home when it arrives in the home
+ *   country and only the country was recorded for one of the two places.
  *
  * - Parking places you nowhere and is left out altogether: a week in an
  *   airport long-stay car park is the week you were away, not a week at home,
@@ -39,6 +46,8 @@ export type Mode = (typeof MODES)[number];
 const TRANSPORT: ReadonlySet<PlanType> = new Set<PlanType>(['flight', 'train', 'ground']);
 const CONNECTION_MS = 6 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const HOME_WINDOW_DAYS = 365;
+const HOME_MIN_TRIPS = 3;
 
 export function isTransport(type: PlanType): boolean {
   return TRANSPORT.has(type);
@@ -203,19 +212,74 @@ function isConnection(parts: TravelPart[], i: number, to: Place): boolean {
   return false;
 }
 
-function tripVisits(parts: TravelPart[]): Visit[] {
+/** What one trip says about where its traveller lives. */
+interface HomeEvidence {
+  date: string;
+  /** The cities it set out from and came back to, by train or ground; empty
+   * when it did both by air. */
+  cities: Map<string, Place>;
+}
+
+// Null when the trip says nothing: neither end has a known city.
+function homeEvidence(parts: TravelPart[]): HomeEvidence | null {
+  const journeys = parts.filter((tp) => isTransport(tp.type));
+  const first = journeys[0];
+  const last = journeys.at(-1);
+  const ends = [
+    { type: first?.type, place: first?.from },
+    { type: last?.type, place: last?.to },
+  ].filter((e) => e.place?.city);
+  if (ends.length === 0) return null;
+  const cities = new Map<string, Place>();
+  for (const { type, place } of ends) if (place && type !== 'flight') cities.set(place.key, place);
+  return { date: parts[0].startDate, cities };
+}
+
+// The traveller's home city around a date: the most common one, if it is in
+// more than half of the trips that say anything. Only trips near the date are
+// used, so moving house changes the answer. Null with too few trips to tell,
+// or when two cities are equally common.
+function homeCityAt(evidence: HomeEvidence[], date: string): Place | null {
+  const from = addDays(date, -HOME_WINDOW_DAYS);
+  const to = addDays(date, HOME_WINDOW_DAYS);
+  const near = evidence.filter((e) => e.date >= from && e.date <= to);
+  if (near.length < HOME_MIN_TRIPS) return null;
+  const counts = new Map<string, { place: Place; n: number }>();
+  for (const { cities } of near) {
+    for (const [key, place] of cities) {
+      counts.set(key, { place, n: (counts.get(key)?.n ?? 0) + 1 });
+    }
+  }
+  const [top, second] = [...counts.values()].sort((a, b) => b.n - a.n);
+  return top && top.n * 2 > near.length && top.n !== second?.n ? top.place : null;
+}
+
+function tripVisits(parts: TravelPart[], homeCity: Place | null): Visit[] {
   const out: Visit[] = [];
-  // Home: where the first journey left from. When that is unknown (a taxi to
-  // the airport with no pickup address), where the last journey with a known
-  // end arrived, so the trip home is not counted as a visit; the airport city
+  // Where the first journey left from. When that is unknown (a taxi to the
+  // airport with no pickup address), where the last journey with a known end
+  // arrived, so the trip home is not counted as a visit; the airport city
   // would not do. A one-way trip loses its final arrival this way, though
   // nights stayed there still count.
   const journeys = parts.filter((tp) => isTransport(tp.type));
-  let lastEnd: string | undefined;
+  let lastEnd: Place | null = null;
   if (journeys.length > 1) {
-    for (const tp of journeys) if (tp.to) lastEnd = tp.to.key;
+    for (const tp of journeys) if (tp.to) lastEnd = tp.to;
   }
-  const origin = journeys[0]?.from?.key ?? lastEnd;
+  const origin = journeys[0]?.from ?? lastEnd;
+  const isHome = (place: Place) => place.key === origin?.key || place.key === homeCity?.key;
+  // The last journey of a trip arriving in the home country, where one of the
+  // two places has no city to compare. An origin with no city is the home city
+  // when that is known to be in the same country.
+  const isHomeCountry = (tp: TravelPart, place: Place) => {
+    if (journeys.length < 2 || tp !== journeys.at(-1)) return false;
+    if (!place.city) {
+      return place.country === origin?.country || place.country === homeCity?.country;
+    }
+    return (
+      origin?.city === '' && place.country === origin.country && place.country !== homeCity?.country
+    );
+  };
   parts.forEach((tp, i) => {
     const add = (date: string, place: Place | null) => {
       if (place) out.push({ date, tripId: tp.tripId, place });
@@ -226,11 +290,15 @@ function tripVisits(parts: TravelPart[]): Visit[] {
       return;
     }
     if (!isTransport(tp.type)) {
-      add(tp.startDate, tp.from);
-      if (tp.to && tp.to.key !== tp.from?.key) add(tp.endDate, tp.to);
+      const counts = (place: Place | null) =>
+        place && !(tp.type === 'vehicle_hire' && isHome(place));
+      if (counts(tp.from)) add(tp.startDate, tp.from);
+      if (tp.to?.key !== tp.from?.key && counts(tp.to)) add(tp.endDate, tp.to);
       return;
     }
-    if (!tp.to || tp.to.key === origin || isConnection(parts, i, tp.to)) return;
+    if (!tp.to || isHome(tp.to) || isHomeCountry(tp, tp.to) || isConnection(parts, i, tp.to)) {
+      return;
+    }
     add(tp.endDate, tp.to);
   });
   return out;
@@ -258,6 +326,7 @@ export function prepare(resp: TravelHistoryResponse): Prepared {
     list.push(tp);
     grouped.set(tp.tripId, list);
   }
+  const evidence = [...grouped.values()].map(homeEvidence).filter((e) => e !== null);
   const trips: PreparedTrip[] = [];
   for (const [id, list] of grouped) {
     const meta = names.get(id);
@@ -268,7 +337,7 @@ export function prepare(resp: TravelHistoryResponse): Prepared {
       parts: list,
       spanStart: list[0].startDate,
       spanEnd: list.reduce((m, tp) => (tp.endDate > m ? tp.endDate : m), list[0].endDate),
-      visits: tripVisits(list),
+      visits: tripVisits(list, homeCityAt(evidence, list[0].startDate)),
     });
   }
   trips.sort((a, b) =>
