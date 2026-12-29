@@ -45,13 +45,15 @@ self.addEventListener('message', (event) => {
 });
 
 // Itinerary + account data: fresh when online, last response when offline. The
-// live SSE stream is excluded so the worker never buffers and stalls it.
+// live SSE stream is excluded so the worker never buffers and stalls it, and the
+// full data export so a slow one is never answered with an older saved copy.
 registerRoute(
   ({ url, request, sameOrigin }) =>
     sameOrigin &&
     request.method === 'GET' &&
     url.pathname.startsWith('/api/') &&
-    url.pathname !== '/api/events',
+    url.pathname !== '/api/events' &&
+    url.pathname !== '/api/me/export',
   new NetworkFirst({
     cacheName: 'aerly-api',
     networkTimeoutSeconds: 5,

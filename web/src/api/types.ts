@@ -230,6 +230,19 @@ export type TripRole = 'owner' | 'editor' | 'viewer';
  * traveller on every plan). */
 export type AutoShareRole = 'viewer' | 'editor' | 'passenger';
 
+/** What to put in the data export; anything left out is not filtered on, except
+ * that the owner defaults to the user themselves. */
+export interface DataExportFilters {
+  /** Inclusive YYYY-MM-DD dates. */
+  from?: string;
+  to?: string;
+  /** ['all'], or any of 'me' and friends' user IDs. */
+  owner?: string[];
+  /** How a trip owned by someone else is shared with the user. The server
+   * rejects this when only their own trips are asked for. */
+  share?: AutoShareRole[];
+}
+
 /** One "always share with" default: every new trip the user creates is
  * automatically shared with `user_id` at the given role. */
 export interface AutoShare {

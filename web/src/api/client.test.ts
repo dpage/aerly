@@ -900,6 +900,20 @@ describe('exportTripIcs (file download)', () => {
     expect(savedName).toBe('trip.ics');
   });
 
+  it.each([
+    [undefined, '/api/me/export'],
+    [{ from: '', to: '', owner: [], share: [] }, '/api/me/export'],
+    [{ from: '2026-01-01' }, '/api/me/export?from=2026-01-01'],
+    [
+      { from: '2026-01-01', to: '2026-12-31', owner: ['me', '2'], share: ['viewer', 'editor'] },
+      '/api/me/export?from=2026-01-01&to=2026-12-31&owner=me%2C2&share=viewer%2Ceditor',
+    ],
+  ] as const)('exportMyData(%j) requests %s', async (filters, path) => {
+    const spy = mockFetch(() => fileResponse(null));
+    await api.exportMyData(filters as Parameters<typeof api.exportMyData>[0]);
+    expect(spy.mock.calls[0][0]).toBe(path);
+  });
+
   it('exportTripPdf hits the .pdf endpoint and falls back to trip.pdf', async () => {
     const spy = mockFetch(() => fileResponse(null));
     let savedName = '';

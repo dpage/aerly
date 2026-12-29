@@ -94,3 +94,54 @@ func TestTripSpanUnknownAndFloatingEndsDoNotBorrow(t *testing.T) {
 		t.Errorf("effective_start = %s", *d.EffectiveStart)
 	}
 }
+
+func TestTripOverlaps(t *testing.T) {
+	day := func(s string) *time.Time {
+		if s == "" {
+			return nil
+		}
+		d, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &d
+	}
+	june := &store.Trip{StartsOn: day("2026-06-10"), EndsOn: day("2026-06-20")}
+	// 30 June 20:00 UTC is already 1 July in Tokyo.
+	lateStart := time.Date(2026, 6, 30, 20, 0, 0, 0, time.UTC)
+	inferred := &store.Trip{EffectiveStart: &lateStart, EffectiveEnd: &lateStart, FirstTZ: "Asia/Tokyo", LastTZ: "Asia/Tokyo"}
+	for name, tc := range map[string]struct {
+		trip     *store.Trip
+		from, to string
+		want     bool
+	}{
+		"no range":                      {june, "", "", true},
+		"inside":                        {june, "2026-06-01", "2026-06-30", true},
+		"range within the trip":         {june, "2026-06-14", "2026-06-15", true},
+		"straddles the start of range":  {june, "2026-06-15", "2026-07-15", true},
+		"straddles the end of range":    {june, "2026-05-15", "2026-06-15", true},
+		"ends on the first day":         {june, "2026-06-20", "2026-07-01", true},
+		"starts on the last day":        {june, "2026-06-01", "2026-06-10", true},
+		"ended the day before":          {june, "2026-06-21", "2026-07-01", false},
+		"starts the day after":          {june, "2026-06-01", "2026-06-09", false},
+		"open start":                    {june, "", "2026-06-10", true},
+		"open start, too late":          {june, "", "2026-06-09", false},
+		"open end":                      {june, "2026-06-20", "", true},
+		"open end, too early":           {june, "2026-06-21", "", false},
+		"undated, no range":             {&store.Trip{}, "", "", true},
+		"undated, any range":            {&store.Trip{}, "2000-01-01", "", false},
+		"only a start, in range":        {&store.Trip{StartsOn: day("2026-06-10")}, "2026-06-10", "2026-06-10", true},
+		"only a start, before range":    {&store.Trip{StartsOn: day("2026-06-10")}, "2026-06-11", "", false},
+		"only an end, in range":         {&store.Trip{EndsOn: day("2026-06-10")}, "2026-06-10", "2026-06-10", true},
+		"only an end, after range":      {&store.Trip{EndsOn: day("2026-06-10")}, "", "2026-06-09", false},
+		"inferred uses the local date":  {inferred, "2026-07-01", "2026-07-01", true},
+		"inferred, not the UTC date":    {inferred, "2026-06-30", "2026-06-30", false},
+		"end before start still counts": {&store.Trip{StartsOn: day("2026-06-20"), EndsOn: day("2026-06-10")}, "2026-06-15", "2026-06-15", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := TripOverlaps(tc.trip, day(tc.from), day(tc.to)); got != tc.want {
+				t.Errorf("TripOverlaps = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

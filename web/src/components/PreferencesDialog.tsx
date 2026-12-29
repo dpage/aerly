@@ -8,6 +8,7 @@ import HomeAddressSection from './HomeAddressSection';
 import HomeZoneSection from './HomeZoneSection';
 import PaperSizeSection from './PaperSizeSection';
 import FeaturesSection from './FeaturesSection';
+import DataExportSection from './DataExportSection';
 import EmailsSection from './EmailsSection';
 import PushSection from './PushSection';
 
@@ -17,10 +18,10 @@ interface Props {
 }
 
 /** Unifies the per-user settings — alert preferences, sharing defaults, home
- * address, and (when email ingest is enabled) email addresses — into one tabbed
- * dialog. Every section auto-saves, so the only footer action is Close. Only the
- * active tab's section is mounted, so each section loads its data when first
- * shown. */
+ * address, a download of their data, and (when email ingest is enabled) email
+ * addresses, into one tabbed dialog. Every section auto-saves, so the only
+ * footer action is Close. Only the active tab's section is mounted, so each
+ * section loads its data when first shown. */
 export default function PreferencesDialog({ open, onClose }: Props) {
   const emailEnabled = useStore((s) => s.capabilities.email_ingest_enabled);
   const [tab, setTab] = useState(0);
@@ -46,6 +47,7 @@ export default function PreferencesDialog({ open, onClose }: Props) {
       ),
     },
     { label: 'Features', render: () => <FeaturesSection /> },
+    { label: 'Your data', render: () => <DataExportSection /> },
     ...(emailEnabled ? [{ label: 'Emails', render: () => <EmailsSection /> }] : []),
   ];
   const current = Math.min(tab, tabs.length - 1);
@@ -55,7 +57,7 @@ export default function PreferencesDialog({ open, onClose }: Props) {
       <DialogTitle>Preferences</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-          {/* Scrollable, not fullWidth: with five or six tabs the row is wider
+          {/* Scrollable, not fullWidth: with this many tabs the row is wider
               than the sm dialog, and a non-scrollable variant clips the overflow
               off the right edge (hiding the last tabs, e.g. Itinerary/Emails)
               with no way to reach them. */}

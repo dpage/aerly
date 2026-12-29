@@ -14,6 +14,7 @@ vi.mock('./AutoShareSection', () => ({ default: () => <div data-testid="sec-shar
 vi.mock('./HomeAddressSection', () => ({ default: () => <div data-testid="sec-home" /> }));
 vi.mock('./PaperSizeSection', () => ({ default: () => <div data-testid="sec-itinerary" /> }));
 vi.mock('./FeaturesSection', () => ({ default: () => <div data-testid="sec-features" /> }));
+vi.mock('./DataExportSection', () => ({ default: () => <div data-testid="sec-data" /> }));
 vi.mock('./EmailsSection', () => ({ default: () => <div data-testid="sec-emails" /> }));
 vi.mock('./PushSection', () => ({ default: () => <div data-testid="sec-push" /> }));
 
@@ -70,6 +71,12 @@ describe('PreferencesDialog', () => {
     render(<PreferencesDialog open onClose={() => {}} />);
     await userEvent.click(screen.getByRole('tab', { name: 'Itinerary' }));
     expect(screen.getByTestId('sec-itinerary')).toBeInTheDocument();
+  });
+
+  it('switches to the Your data tab', async () => {
+    render(<PreferencesDialog open onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Your data' }));
+    expect(screen.getByTestId('sec-data')).toBeInTheDocument();
   });
 
   it('switches to the Features tab', async () => {

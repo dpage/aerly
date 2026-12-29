@@ -51,3 +51,30 @@ func tripEdge(date, inferred *time.Time, tz, source string) (day time.Time, loc 
 	}
 	return time.Time{}, nil, false
 }
+
+// TripOverlaps reports whether any day of the trip falls between from and to,
+// which are inclusive calendar dates and open-ended when nil. The trip's days
+// are the ones the trip list shows: its explicit dates where set, otherwise the
+// local dates of its first and last items. A trip with only one of the two
+// counts as that single day, and one with neither is in no range at all, so it
+// matches only when both bounds are nil.
+func TripOverlaps(t *store.Trip, from, to *time.Time) bool {
+	if from == nil && to == nil {
+		return true
+	}
+	first, _, hasFirst := tripEdge(t.StartsOn, t.EffectiveStart, t.FirstTZ, t.FirstTZSource)
+	last, _, hasLast := tripEdge(t.EndsOn, t.EffectiveEnd, t.LastTZ, t.LastTZSource)
+	switch {
+	case !hasFirst && !hasLast:
+		return false
+	case !hasFirst:
+		first = last
+	case !hasLast:
+		last = first
+	}
+	// An explicit date at one end and items at the other can disagree.
+	if last.Before(first) {
+		first, last = last, first
+	}
+	return (from == nil || !last.Before(*from)) && (to == nil || !first.After(*to))
+}
