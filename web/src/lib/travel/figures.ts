@@ -39,7 +39,7 @@ export interface Filters {
   search: string;
 }
 
-const EARTH_CIRCUMFERENCE_MI = 24901;
+export const EARTH_CIRCUMFERENCE_MI = 24901;
 const NO_KIND = 'Accommodation';
 
 /** Trips with a counted visit whose city name, country name or exact country

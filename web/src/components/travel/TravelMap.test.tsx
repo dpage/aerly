@@ -5,7 +5,8 @@ import maplibreMock, { FakeMap, FakePopup, resetMaplibreMock } from '../../test/
 
 vi.mock('maplibre-gl', () => ({ default: maplibreMock, ...maplibreMock }));
 
-import TravelMap, { COUNTRIES_URL } from './TravelMap';
+import TravelMap from './TravelMap';
+import { COUNTRIES_URL } from '../../lib/travel/world-map';
 
 const OUTLINES = { type: 'FeatureCollection', features: [] };
 const PINS = {

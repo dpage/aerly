@@ -49,6 +49,7 @@ import { api } from '../api/client';
 import type { Trip } from '../api/types';
 import { userInitial, userName } from '../lib/format';
 import TripCalendar from '../components/TripCalendar';
+import RewindPrompt from '../components/rewind/RewindPrompt';
 import { classifyTrip, fmtTripDates, tripSpan, type TripBucket } from '../lib/trip-format';
 
 /** Which slice of the viewer's trips a TripList shows:
@@ -341,6 +342,8 @@ export default function TripList({ scope = 'mine' }: { scope?: TripScope }) {
           </Stack>
         )}
       </Stack>
+
+      {mine && <RewindPrompt trips={scoped} />}
 
       {isSuper && (
         <FormGroup row sx={{ mb: 2, gap: 2 }}>

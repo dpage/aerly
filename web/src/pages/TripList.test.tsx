@@ -1031,4 +1031,20 @@ describe('TripList', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /download pdf/i }));
     expect(mockExportTripsPdf).toHaveBeenCalledWith([1]);
   });
+
+  it('offers the Aerly Rewind on your own trips only', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T12:00:00Z') });
+    try {
+      state.trips = [
+        trip({ viewer_is_passenger: true, span_start: '2026-05-01', span_end: '2026-05-08' }),
+      ];
+      const view = renderList('mine');
+      expect(screen.getByRole('link', { name: 'Open Aerly Rewind' })).toBeInTheDocument();
+      view.unmount();
+      renderList('friends');
+      expect(screen.queryByRole('link', { name: 'Open Aerly Rewind' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
