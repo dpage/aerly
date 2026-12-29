@@ -1,9 +1,17 @@
-// Pure, runtime-independent logic for the service worker's push handling.
+// Pure, runtime-independent logic for the service worker.
 //
 // The service worker itself (src/sw.ts) can't be unit-tested — it references
 // the ServiceWorkerGlobalScope `self` and imports Workbox — so everything that
 // can be expressed as a plain function lives here and is covered by
 // swLogic.test.ts. sw.ts stays a thin shell wiring these into the SW events.
+
+/** Workbox plugin that keeps a response out of the cache when the server marks it
+ * `no-store`, as it does the data export. Going by the header rather than the
+ * path covers every spelling of a path that the server accepts. */
+export const respectNoStore = {
+  cacheWillUpdate: async ({ response }: { response: Response }): Promise<Response | null> =>
+    /\bno-store\b/i.test(response.headers.get('Cache-Control') ?? '') ? null : response,
+};
 
 /** The JSON shape the backend (internal/push.Payload) sends in a push. */
 export interface PushPayload {

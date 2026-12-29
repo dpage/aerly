@@ -573,6 +573,10 @@ export const HELP_PAGES: HelpPage[] = [
           title="Download a PDF itinerary"
           description="Use Download PDF on a trip to save a printable itinerary of the plans you can see, grouped by day with times, routes and confirmation references. It's formatted for your chosen paper size — set A4 or US Letter on the Itinerary preferences tab."
         />
+        <FeatureItem
+          title="Download your data"
+          description="On the Your data preferences tab, Download your data saves your trips, with all their plans and details, as one JSON file to keep or load into other software. It covers the trips you own unless you pick friends, or Anyone, under Trip owner; Shared with me as then narrows other people's trips by whether you're an Editor, a Viewer or a Passenger on them. Passengers only count as Passengers, not as Viewers. Set From and To for the trips with at least one day in that range, each exported whole; trips with no dates are included only when both are blank. The file holds only what you can see in the app, and lists your attachments without including the files themselves."
+        />
         <SectionTitle>Preferences</SectionTitle>
         <FeatureItem
           title="Home address"

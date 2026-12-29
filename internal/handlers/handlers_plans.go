@@ -1671,13 +1671,6 @@ func (a *API) planDTO(ctx context.Context, planID, viewerID int64) (api.PlanDTO,
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return api.PlanDTO{}, err
 	}
-	visDTO := api.PlanVisibilityDTO{Mode: "everyone", UserIDs: []int64{}}
-	if vis != nil {
-		visDTO.Mode = vis.Mode
-		if vis.UserIDs != nil {
-			visDTO.UserIDs = vis.UserIDs
-		}
-	}
 	parts, err := a.Store.PartsByPlan(ctx, planID)
 	if err != nil {
 		return api.PlanDTO{}, err
@@ -1712,9 +1705,6 @@ func (a *API) planDTO(ctx context.Context, planID, viewerID int64) (api.PlanDTO,
 		partDTOs = append(partDTOs, dto)
 	}
 	pids := pax[planID]
-	if pids == nil {
-		pids = []int64{}
-	}
 	// Surface who added the plan + who's on it on each part, so the map view
 	// can show it (parity with the tracker).
 	userIDs := append([]int64{}, pids...)
@@ -1751,83 +1741,95 @@ func (a *API) planDTO(ctx context.Context, planID, viewerID int64) (api.PlanDTO,
 			partDTOs[i].Passengers = paxDTOs
 		}
 	}
-	attachments := make([]api.AttachmentDTO, 0)
+	x := &store.PlanExtras{
+		PassengerIDs: pids,
+		Visibility:   vis,
+		Reminder:     store.PlanReminder{Override: "inherit", LeadHours: 24},
+	}
 	if a.Attachments != nil {
-		atts, err := a.Store.AttachmentsByPlan(ctx, planID)
-		if err != nil {
+		if x.Attachments, err = a.Store.AttachmentsByPlan(ctx, planID); err != nil {
 			return api.PlanDTO{}, err
 		}
-		for _, att := range atts {
+	}
+	if viewerID != 0 {
+		if x.AlertOptedIn, err = a.Store.PlanAlertOptedIn(ctx, planID, viewerID); err != nil {
+			return api.PlanDTO{}, err
+		}
+		if x.Reminder, err = a.Store.PlanReminderFor(ctx, planID, viewerID); err != nil {
+			return api.PlanDTO{}, err
+		}
+		if x.BookingDetails, err = a.Store.CanSeeBookingDetails(ctx, planID, viewerID); err != nil {
+			return api.PlanDTO{}, err
+		}
+	}
+	if x.BookingDetails {
+		if x.Links, err = a.Store.LinksByPlan(ctx, planID); err != nil {
+			return api.PlanDTO{}, err
+		}
+	}
+	return a.planDTOFrom(plan, x, partDTOs), nil
+}
+
+// planDTOFrom renders a plan from its already-loaded surroundings and parts. It
+// is the one place booking details are withheld, for the trip pages and the
+// data export alike.
+func (a *API) planDTOFrom(plan *store.Plan, x *store.PlanExtras, parts []api.PlanPartDTO) api.PlanDTO {
+	if parts == nil {
+		parts = []api.PlanPartDTO{}
+	}
+	pids := x.PassengerIDs
+	if pids == nil {
+		pids = []int64{}
+	}
+	vis := api.PlanVisibilityDTO{Mode: "everyone", UserIDs: []int64{}}
+	if x.Visibility != nil {
+		vis.Mode = x.Visibility.Mode
+		if x.Visibility.UserIDs != nil {
+			vis.UserIDs = x.Visibility.UserIDs
+		}
+	}
+	attachments := make([]api.AttachmentDTO, 0)
+	if a.Attachments != nil {
+		for _, att := range x.Attachments {
 			attachments = append(attachments, api.ToAttachmentDTO(att))
 		}
 	}
-	var optedIn bool
-	reminder := store.PlanReminder{Override: "inherit", LeadHours: 24}
-	if viewerID != 0 {
-		optedIn, err = a.Store.PlanAlertOptedIn(ctx, planID, viewerID)
-		if err != nil {
-			return api.PlanDTO{}, err
-		}
-		reminder, err = a.Store.PlanReminderFor(ctx, planID, viewerID)
-		if err != nil {
-			return api.PlanDTO{}, err
-		}
-	}
-	// Booking details stay with the people the booking is for or who manage
-	// it; a viewer the plan is only shared with gets it without them (#163).
-	confirmationRef, ticketNumber := plan.ConfirmationRef, plan.TicketNumber
-	costAmount, costCurrency := plan.CostAmount, plan.CostCurrency
-	booking := false
-	if viewerID != 0 {
-		booking, err = a.Store.CanSeeBookingDetails(ctx, planID, viewerID)
-		if err != nil {
-			return api.PlanDTO{}, err
-		}
-	}
-	if !booking {
-		confirmationRef, ticketNumber = "", ""
-		costAmount, costCurrency = nil, ""
-	}
-	// Links are typically the tickets themselves (#109), so they are booking
-	// details too and follow the same rule.
-	links := make([]api.PlanLinkDTO, 0)
-	if booking {
-		pls, err := a.Store.LinksByPlan(ctx, planID)
-		if err != nil {
-			return api.PlanDTO{}, err
-		}
-		for _, l := range pls {
-			links = append(links, api.ToPlanLinkDTO(l))
-		}
-	}
-	return api.PlanDTO{
+	dto := api.PlanDTO{
 		ID:                plan.ID,
 		TripID:            plan.TripID,
 		Type:              plan.Type,
 		Title:             plan.Title,
-		ConfirmationRef:   confirmationRef,
-		TicketNumber:      ticketNumber,
 		Notes:             plan.Notes,
 		Source:            plan.Source,
-		CostAmount:        costAmount,
-		CostCurrency:      costCurrency,
 		SupplierName:      plan.SupplierName,
 		ContactEmail:      plan.ContactEmail,
 		ContactPhone:      plan.ContactPhone,
 		Website:           plan.Website,
 		CreatedBy:         plan.CreatedBy,
 		PassengerIDs:      pids,
-		Visibility:        visDTO,
-		AlertOptedIn:      optedIn,
-		ReminderOverride:  reminder.Override,
-		ReminderLeadHours: reminder.LeadHours,
+		Visibility:        vis,
+		AlertOptedIn:      x.AlertOptedIn,
+		ReminderOverride:  x.Reminder.Override,
+		ReminderLeadHours: x.Reminder.LeadHours,
 		ShareAllFriends:   plan.ShareAllFriends,
-		Parts:             partDTOs,
+		Parts:             parts,
 		Attachments:       attachments,
-		Links:             links,
+		Links:             make([]api.PlanLinkDTO, 0),
 		CreatedAt:         plan.CreatedAt,
 		UpdatedAt:         plan.UpdatedAt,
-	}, nil
+	}
+	// Booking details stay with the people the booking is for or who manage
+	// it; a viewer the plan is only shared with gets it without them (#163).
+	// Links are typically the tickets themselves (#109), so they are booking
+	// details too and follow the same rule.
+	if x.BookingDetails {
+		dto.ConfirmationRef, dto.TicketNumber = plan.ConfirmationRef, plan.TicketNumber
+		dto.CostAmount, dto.CostCurrency = plan.CostAmount, plan.CostCurrency
+		for _, l := range x.Links {
+			dto.Links = append(dto.Links, api.ToPlanLinkDTO(l))
+		}
+	}
+	return dto
 }
 
 // partDTO assembles a single part DTO, fetching the trip's flight parts for the

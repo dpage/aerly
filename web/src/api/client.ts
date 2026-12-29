@@ -13,6 +13,7 @@ import type {
   ConfirmPlanInput,
   CreatePlanInput,
   CreateTripInput,
+  DataExportFilters,
   Friendship,
   IngestInput,
   IngestResult,
@@ -301,6 +302,17 @@ export const api = {
   // single-trip exports.
   exportTripsPdf: (ids: number[]) =>
     downloadFile(`/api/trips/export.pdf?ids=${ids.join(',')}`, 'trips.pdf'),
+  // Downloads the user's trips, plans and parts as one JSON file. Without
+  // filters that is every trip they own.
+  exportMyData: (filters: DataExportFilters = {}) => {
+    const q = new URLSearchParams();
+    if (filters.from) q.set('from', filters.from);
+    if (filters.to) q.set('to', filters.to);
+    if (filters.owner?.length) q.set('owner', filters.owner.join(','));
+    if (filters.share?.length) q.set('share', filters.share.join(','));
+    const qs = q.toString();
+    return downloadFile(`/api/me/export${qs ? `?${qs}` : ''}`, 'aerly-export.json');
+  },
   createTrip: (input: CreateTripInput) => request<Trip>('POST', '/api/trips', input),
   updateTrip: (id: number, patch: UpdateTripInput) =>
     request<Trip>('PATCH', `/api/trips/${id}`, patch),

@@ -515,10 +515,6 @@ func (a *API) tripDTO(r *http.Request, t *store.Trip, viewerID int64) (api.TripD
 	if err != nil {
 		return api.TripDTO{}, err
 	}
-	memberDTOs := make([]api.TripMemberDTO, 0, len(members))
-	for _, m := range members {
-		memberDTOs = append(memberDTOs, api.ToTripMemberDTO(m))
-	}
 	tags, err := a.Store.TagsByTrip(r.Context(), t.ID)
 	if err != nil {
 		return api.TripDTO{}, err
@@ -539,13 +535,26 @@ func (a *API) tripDTO(r *http.Request, t *store.Trip, viewerID int64) (api.TripD
 	if err != nil {
 		return api.TripDTO{}, err
 	}
-	dto := api.ToTripDTO(t, role, memberDTOs, tags)
-	dto.ViewerIsPassenger = isPassenger
-	dto.PassengerIDs = passengers
-	dto.ReminderOptedIn = tr.OptedIn
-	dto.ReminderLeadHours = tr.LeadHours
-	dto.NoCheckedBags = noBags
-	return dto, nil
+	return tripDTOFrom(t, &store.TripExtras{
+		Role: role, Members: members, Tags: tags, PassengerIDs: passengers,
+		IsPassenger: isPassenger, Reminder: tr, NoCheckedBags: noBags,
+	}), nil
+}
+
+// tripDTOFrom renders a trip from its already-loaded surroundings, so the trip
+// pages and the data export can't drift apart.
+func tripDTOFrom(t *store.Trip, x *store.TripExtras) api.TripDTO {
+	members := make([]api.TripMemberDTO, 0, len(x.Members))
+	for _, m := range x.Members {
+		members = append(members, api.ToTripMemberDTO(m))
+	}
+	dto := api.ToTripDTO(t, x.Role, members, x.Tags)
+	dto.ViewerIsPassenger = x.IsPassenger
+	dto.PassengerIDs = x.PassengerIDs
+	dto.ReminderOptedIn = x.Reminder.OptedIn
+	dto.ReminderLeadHours = x.Reminder.LeadHours
+	dto.NoCheckedBags = x.NoCheckedBags
+	return dto
 }
 
 // canViewTrip reports whether u may see the trip: trip membership/ownership, or

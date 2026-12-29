@@ -19,6 +19,7 @@ import {
   focusOrOpen,
   hasFocusedClient,
   parsePushPayload,
+  respectNoStore,
   toNotification,
   urlForNotification,
   type FocusableClient,
@@ -45,7 +46,9 @@ self.addEventListener('message', (event) => {
 });
 
 // Itinerary + account data: fresh when online, last response when offline. The
-// live SSE stream is excluded so the worker never buffers and stalls it.
+// live SSE stream is excluded so the worker never buffers and stalls it. The full
+// data export is marked no-store, so it is never saved, nor answered from an
+// older saved copy when it is slow.
 registerRoute(
   ({ url, request, sameOrigin }) =>
     sameOrigin &&
@@ -58,6 +61,7 @@ registerRoute(
     plugins: [
       new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 }),
       new CacheableResponsePlugin({ statuses: [200] }),
+      respectNoStore,
     ],
   }),
 );
