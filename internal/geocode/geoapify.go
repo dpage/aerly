@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -240,11 +241,29 @@ func (g *Geoapify) Geocode(ctx context.Context, query, countryCode string) (floa
 	return cands[0].Lat, cands[0].Lon, true, nil
 }
 
+// Geneva airport's published coordinates are on its runway, where the nearest
+// address is across the border in France. Its terminal is in Switzerland.
+var (
+	genevaRunway   = LatLon{46.2381, 6.1090}
+	genevaTerminal = LatLon{46.2310, 6.1090}
+)
+
+// reversePoint returns the point to look up in place of the given one, which is
+// the same point unless it is known to give the wrong country.
+func reversePoint(lat, lon float64) (float64, float64) {
+	const near = 0.0005 // about 50 m
+	if math.Abs(lat-genevaRunway.Lat) < near && math.Abs(lon-genevaRunway.Lon) < near {
+		return genevaTerminal.Lat, genevaTerminal.Lon
+	}
+	return lat, lon
+}
+
 // reverse fetches the first reverse-geocoding result for a coordinate.
 func (g *Geoapify) reverse(ctx context.Context, lat, lon float64) (geoapifyResult, bool, error) {
 	if err := g.throttle(ctx); err != nil {
 		return geoapifyResult{}, false, err
 	}
+	lat, lon = reversePoint(lat, lon)
 	vals := url.Values{
 		"lat":    {strconv.FormatFloat(lat, 'f', -1, 64)},
 		"lon":    {strconv.FormatFloat(lon, 'f', -1, 64)},

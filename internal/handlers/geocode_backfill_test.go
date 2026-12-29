@@ -20,6 +20,7 @@ type fakeGeocoder struct {
 	placeByCoord   map[[2]float64]string // ReversePlace label per coordinate
 	resolves       map[string][2]float64 // when set, Geocode answers per exact query
 	countryByQuery map[string]string     // when set, GeocodeCountry answers per exact query
+	formatted      map[string]string     // Candidates' display string per exact query
 }
 
 // Candidates mirrors Geocode's answer as a single confident candidate, so a
@@ -33,7 +34,7 @@ func (f fakeGeocoder) Candidates(_ context.Context, q geocode.Query) ([]geocode.
 		}
 		return []geocode.Candidate{{Lat: c[0], Lon: c[1], Confidence: 1}}, nil
 	}
-	return []geocode.Candidate{{Lat: f.lat, Lon: f.lon, Confidence: 1}}, nil
+	return []geocode.Candidate{{Lat: f.lat, Lon: f.lon, Confidence: 1, Formatted: f.formatted[q.Text]}}, nil
 }
 
 // geoResolver wraps a Geocoder in a Resolver with a permissive confidence

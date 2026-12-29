@@ -34,6 +34,11 @@ var layoverGeocoder = fakeGeocoder{
 	},
 	countryByQuery: map[string]string{
 		"Testburgh, UK": "gb", "Testford, Ireland": "ie", "Testville, France": "fr",
+		"Testham": "fr", "Testham, USA": "us",
+	},
+	formatted: map[string]string{
+		"Testville, France": "Testville, France", "Testham": "Testham, France",
+		"Testham, USA": "Testham, NY, United States of America",
 	},
 }
 
@@ -125,6 +130,12 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity)}, "gb", ""},
 		{"destination not plotted at all", "Testville, France",
 			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "fr", ""},
+		{"the same, naming the country by a short form", "Testham, USA",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "us", ""},
+		{"day trip to a place whose name matches one in another country", "Testham",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad), leg(9, 1, ptAbroad, ptHome)}, "ie", ""},
+		{"one way to a place whose name matches one in another country", "Testham",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad)}, "ie", ""},
 		{"layover outweighing both ends", "",
 			[]layoverPart{
 				leg(0, 8, ptUSHome, ptLayover), leg(10, 2, ptLayover, ptUKCity),

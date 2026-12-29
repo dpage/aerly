@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/dpage/aerly/internal/airports"
 )
 
 const searchFixture = `{"results":[
@@ -424,5 +426,34 @@ func TestReverseCityCacheIsBounded(t *testing.T) {
 	}
 	if len(g.cityCache) != 1 {
 		t.Fatalf("cache holds %d entries after the cap, want 1", len(g.cityCache))
+	}
+}
+
+// TestReverseGenevaAirport checks Geneva airport's published coordinates, whose
+// nearest address is in France, are looked up at its terminal in Switzerland,
+// and that a point elsewhere near the airport is looked up as it is.
+func TestReverseGenevaAirport(t *testing.T) {
+	lat, lon, ok := airports.Lookup("GVA")
+	if !ok {
+		t.Fatal("GVA is not in the airport table")
+	}
+	for _, tc := range []struct {
+		name     string
+		lat, lon float64
+		want     string
+	}{
+		{"airport table", lat, lon, "lat=46.231&"},
+		{"older data", 46.2381, 6.109, "lat=46.231&"},
+		{"Ferney-Voltaire", 46.2556, 6.1081, "lat=46.2556&"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, seen := newTestGeoapify(t, reverseFixture, http.StatusOK)
+			if _, _, err := g.ReverseCountry(context.Background(), tc.lat, tc.lon); err != nil {
+				t.Fatal(err)
+			}
+			if len(*seen) != 1 || !strings.Contains((*seen)[0], tc.want) {
+				t.Errorf("queries = %v, want one containing %q", *seen, tc.want)
+			}
+		})
 	}
 }

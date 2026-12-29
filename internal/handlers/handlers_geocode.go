@@ -90,8 +90,10 @@ type awayResult struct {
 //     least minAwayStay. The origin is passed over even when it is heavier, so
 //     a trip that starts with days at home, or passes back through home
 //     between two visits, still flies the away flag.
-//  2. The country of the trip's stated destination. By now every other country
-//     was only passed through, so what the traveller says beats a layover.
+//  2. The country of the trip's stated destination, if the trip has plans there
+//     or the destination names it (see statedCountryNamed). By now every other
+//     country was only passed through, so what the traveller says beats a
+//     layover.
 //  3. The origin, when the trip left it, came back and stayed: a destination in
 //     the home country reached by changing planes abroad.
 //  4. The heaviest country other than the origin (a day trip, or a flight out
@@ -121,6 +123,12 @@ func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
 	code, ok, err := a.statedCountry(ctx, t)
 	if err != nil {
 		return awayResult{}, false
+	}
+	if ok && s.weight[code] == 0 {
+		// Nothing in the trip is there, so make sure of it.
+		if ok, err = a.statedCountryNamed(ctx, t); err != nil {
+			return awayResult{}, false
+		}
 	}
 	if ok {
 		return result(code)
@@ -322,6 +330,33 @@ func (a *API) statedCountry(ctx context.Context, t *store.Trip) (string, bool, e
 	}
 	code, ok, err := a.Geocoder.GeocodeCountry(ctx, dest)
 	return code, err == nil && ok && code != "", err
+}
+
+// countryShortNames maps the usual short forms of a country's name, in lower
+// case, to the name the geocoder uses.
+var countryShortNames = map[string]string{
+	"uk":            "united kingdom",
+	"us":            "united states of america",
+	"usa":           "united states of america",
+	"united states": "united states of america",
+}
+
+// statedCountryNamed reports whether the trip's stated destination ends with the
+// name of the country it was looked up to be in ("Lyon, France"). A bare place
+// name often exists in several countries, and the geocoder's first match can be
+// one the trip goes nowhere near: "Mora, Northern Cyprus" matches Mora in Spain.
+func (a *API) statedCountryNamed(ctx context.Context, t *store.Trip) (bool, error) {
+	dest := strings.TrimSpace(t.Destination)
+	// The same query as GeocodeCountry makes, so the geocoder has it cached.
+	cands, err := a.Geocoder.Candidates(ctx, geocode.Query{Text: dest, Limit: 1})
+	if err != nil || len(cands) == 0 {
+		return false, err
+	}
+	lastPart := func(s string) string {
+		s = strings.ToLower(strings.TrimSpace(s[strings.LastIndex(s, ",")+1:]))
+		return cmp.Or(countryShortNames[s], s)
+	}
+	return lastPart(dest) == lastPart(cands[0].Formatted), nil
 }
 
 // deriveTripCountry picks a trip's flag country from where its plans take it
