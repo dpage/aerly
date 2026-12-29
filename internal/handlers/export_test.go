@@ -75,6 +75,13 @@ func newExportEnv(t *testing.T) *exportEnv {
 	trip(e.friend, "one plan")
 	e.plans["one plan, not shared"] = newFlightPlan(t, e.testEnv, e.trips["one plan"], e.friend, "BA200", when)
 	mustReq(t, e.testEnv, "POST", "/api/plans/"+itoa(e.plans["one plan"])+"/passengers", map[string]any{"user_id": e.viewer}, e.friend)
+	// Shared with all friends, which adds no member row; a row overrides it.
+	for name, role := range map[string]string{
+		"all friends edit": "editor", "all friends view": "viewer", "all friends edit, viewer row": "editor",
+	} {
+		mustReq(t, e.testEnv, "PUT", "/api/trips/"+itoa(trip(e.friend, name))+"/share-all-friends", map[string]any{"role": role}, e.friend)
+	}
+	addMember(t, e.testEnv, e.trips["all friends edit, viewer row"], e.viewer, "viewer")
 	trip(e.friend, "private")
 	// Ending a friendship leaves the share in place but stops it counting.
 	addMember(t, e.testEnv, trip(e.former, "from a former friend"), e.viewer, "viewer")
@@ -85,7 +92,9 @@ func newExportEnv(t *testing.T) *exportEnv {
 func TestExportFilters(t *testing.T) {
 	e := newExportEnv(t)
 	friend := itoa(e.friend)
-	friendTrips := []string{"as editor", "as editor and passenger", "as passenger", "as viewer", "one plan"}
+	viewed := []string{"all friends edit, viewer row", "all friends view", "as viewer"}
+	edited := []string{"all friends edit", "as editor", "as editor and passenger"}
+	friendTrips := slices.Concat(viewed, edited, []string{"as passenger", "one plan"})
 	for name, tc := range map[string]struct {
 		query   string
 		want    []string
@@ -101,20 +110,20 @@ func TestExportFilters(t *testing.T) {
 			api.ExportFiltersDTO{Owner: []string{"me", friend}}},
 		"all owners": {"?owner=all", append([]string{"own"}, friendTrips...),
 			api.ExportFiltersDTO{Owner: []string{"all"}}},
-		"editor": {"?share=editor&owner=" + friend, []string{"as editor", "as editor and passenger"},
+		"editor": {"?share=editor&owner=" + friend, edited,
 			api.ExportFiltersDTO{Owner: []string{friend}, Share: []string{"editor"}}},
 		"passenger, including on one plan": {"?share=passenger&owner=" + friend,
 			[]string{"as editor and passenger", "as passenger", "one plan"},
 			api.ExportFiltersDTO{Owner: []string{friend}, Share: []string{"passenger"}}},
-		"viewer leaves out passengers": {"?share=viewer&owner=" + friend, []string{"as viewer"},
+		"viewer leaves out passengers": {"?share=viewer&owner=" + friend, viewed,
 			api.ExportFiltersDTO{Owner: []string{friend}, Share: []string{"viewer"}}},
 		"either of two types": {"?share=viewer,editor&owner=" + friend,
-			[]string{"as editor", "as editor and passenger", "as viewer"},
+			slices.Concat(viewed, edited),
 			api.ExportFiltersDTO{Owner: []string{friend}, Share: []string{"editor", "viewer"}}},
 		"every type is everything shared": {"?share=viewer,editor,passenger&owner=" + friend, friendTrips,
 			api.ExportFiltersDTO{Owner: []string{friend}, Share: []string{"editor", "viewer", "passenger"}}},
 		"share leaves own trips alone": {"?share=editor&owner=all",
-			[]string{"as editor", "as editor and passenger", "own"},
+			slices.Concat(edited, []string{"own"}),
 			api.ExportFiltersDTO{Owner: []string{"all"}, Share: []string{"editor"}}},
 		"dates apply too": {"?owner=all&share=viewer&from=2026-06-02&to=2026-06-30", nil,
 			api.ExportFiltersDTO{From: "2026-06-02", To: "2026-06-30", Owner: []string{"all"}, Share: []string{"viewer"}}},
@@ -134,6 +143,15 @@ func TestExportFilters(t *testing.T) {
 
 	if w := e.req(t, "GET", "/api/me/export?owner="+itoa(e.former), nil, e.viewer); w.Code != http.StatusBadRequest {
 		t.Errorf("former friend as owner = %d, want 400", w.Code)
+	}
+
+	// The role in the file is the one the trip page gives, however it was shared.
+	for _, tr := range export(t, e.testEnv, "?owner=all", e.viewer).Trips {
+		page := decodeBody[api.TripDTO](t, e.req(t, "GET", "/api/trips/"+itoa(tr.ID), nil, e.viewer))
+		if tr.MyRole != page.MyRole || tr.ShareAllFriendsRole != page.ShareAllFriendsRole {
+			t.Errorf("%s: roles = %q, %q; trip page has %q, %q", tr.Name,
+				tr.MyRole, tr.ShareAllFriendsRole, page.MyRole, page.ShareAllFriendsRole)
+		}
 	}
 
 	// Someone given a single plan gets that plan and no other.
@@ -421,7 +439,9 @@ func TestExportShareOfCoOwnedTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !f.wantsShare(&store.Trip{CreatedBy: &them}, &store.TripExtras{Role: "owner"}, me) {
+	if !f.wantsShare(&store.Trip{CreatedBy: &them}, &store.TripExtras{
+		Members: []*store.TripMember{{UserID: them, Role: "owner"}, {UserID: me, Role: "owner"}},
+	}, me) {
 		t.Error("a co-owner should count as an editor")
 	}
 	if f.wants(&store.Trip{}) {

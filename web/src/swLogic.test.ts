@@ -5,10 +5,23 @@ import {
   focusOrOpen,
   hasFocusedClient,
   parsePushPayload,
+  respectNoStore,
   toNotification,
   urlForNotification,
   type FocusableClient,
 } from './swLogic';
+
+describe('respectNoStore', () => {
+  it.each([
+    ['no-store', false],
+    ['private, No-Store', false],
+    ['no-cache', true],
+    [undefined, true],
+  ])('Cache-Control %s: cached %s', async (value, cached) => {
+    const response = new Response('{}', { headers: value ? { 'Cache-Control': value } : {} });
+    expect(await respectNoStore.cacheWillUpdate({ response })).toBe(cached ? response : null);
+  });
+});
 
 describe('parsePushPayload', () => {
   it('parses a full payload', () => {

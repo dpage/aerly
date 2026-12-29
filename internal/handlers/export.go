@@ -111,11 +111,22 @@ func (f exportFilter) wants(t *store.Trip) bool {
 // leave no way to ask for the trips the user is not travelling on. Someone who
 // was only given some of the plans has no role on the trip and is a viewer, or
 // a passenger if they are on one of those plans.
+//
+// A trip shared with all friends has no member row for each of them, so its role
+// for all friends counts for anyone without a row of their own. x.Role is not
+// used because it leaves that out: it is what the viewer may do, as on the trip
+// page, and editing takes a row.
 func (f exportFilter) wantsShare(t *store.Trip, x *store.TripExtras, viewerID int64) bool {
 	if len(f.shares) == 0 || (t.CreatedBy != nil && *t.CreatedBy == viewerID) {
 		return true
 	}
-	editor := x.Role != "viewer"
+	role := t.ShareAllFriendsRole
+	for _, m := range x.Members {
+		if m.UserID == viewerID {
+			role = m.Role
+		}
+	}
+	editor := role == "editor" || role == "owner"
 	return editor && f.shares[shareEditor] ||
 		x.IsPassenger && f.shares[sharePassenger] ||
 		!editor && !x.IsPassenger && f.shares[shareViewer]
