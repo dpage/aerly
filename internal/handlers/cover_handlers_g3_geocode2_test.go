@@ -58,7 +58,7 @@ func TestG3DeriveAndStoreTripPlaceUnknownSentinel(t *testing.T) {
 func TestG3TripAwayNoGeocoder(t *testing.T) {
 	e := setup(t, nil, nil) // no geocoder
 	ctx := context.Background()
-	away, ok := e.api.tripAway(ctx, &store.Trip{ID: 1})
+	away, ok, _ := e.api.tripAway(ctx, &store.Trip{ID: 1})
 	if ok || away.code != "" {
 		t.Errorf("tripAway with no geocoder = (%+v, %v), want zero/false", away, ok)
 	}
@@ -102,7 +102,7 @@ func TestG3TripAwayZeroDurationFloor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	away, ok := e.api.tripAway(ctx, trip)
+	away, ok, _ := e.api.tripAway(ctx, trip)
 	if !ok || away.code == "" {
 		t.Fatalf("tripAway = (%+v, %v), want a resolved country", away, ok)
 	}
@@ -136,7 +136,7 @@ func TestG3TripAwayUnresolvableEndpoints(t *testing.T) {
 	}, uid); err != nil {
 		t.Fatal(err)
 	}
-	away, ok := e.api.tripAway(ctx, trip)
+	away, ok, _ := e.api.tripAway(ctx, trip)
 	if ok {
 		t.Errorf("tripAway with unresolvable endpoints = (%+v, %v), want ok=false", away, ok)
 	}

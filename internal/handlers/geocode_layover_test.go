@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dpage/aerly/internal/geocode"
 	"github.com/dpage/aerly/internal/store"
 )
 
@@ -34,10 +35,11 @@ var layoverGeocoder = fakeGeocoder{
 	},
 	countryByQuery: map[string]string{
 		"Testburgh, UK": "gb", "Testford, Ireland": "ie", "Testville, France": "fr",
-		"Testham": "fr", "Testham, USA": "us",
+		"Testville France": "fr", "Testham": "fr", "Testham, USA": "us",
 	},
 	formatted: map[string]string{
-		"Testville, France": "Testville, France", "Testham": "Testham, France",
+		"Testville, France": "Testville, France", "Testville France": "Testville, France",
+		"Testham":      "Testham, France",
 		"Testham, USA": "Testham, NY, United States of America",
 	},
 }
@@ -129,6 +131,8 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 		{"no return booked", "Testburgh, UK",
 			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity)}, "gb", ""},
 		{"destination not plotted at all", "Testville, France",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "fr", ""},
+		{"the same, naming the country without a comma", "Testville France",
 			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "fr", ""},
 		{"the same, naming the country by a short form", "Testham, USA",
 			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "us", ""},
@@ -288,6 +292,48 @@ func TestTripCountryDestinationLookupFails(t *testing.T) {
 				t.Errorf("%s, lookups down=%v: country = %q, destination = %q; want %q, %q",
 					name, tc.down, got.CountryCode, got.Destination, tc.want, dest)
 			}
+		}
+	}
+}
+
+// flakyCandidatesGeocoder fails the lookup that checks which country a
+// destination names, whilst down, though its country is already known.
+type flakyCandidatesGeocoder struct {
+	fakeGeocoder
+	down *bool
+}
+
+func (f flakyCandidatesGeocoder) Candidates(ctx context.Context, q geocode.Query) ([]geocode.Candidate, error) {
+	if *f.down {
+		return nil, errors.New("lookup failed")
+	}
+	return f.fakeGeocoder.Candidates(ctx, q)
+}
+
+// TestTripCountryNameCheckFails checks that when a destination's country can't
+// be checked, the unchecked country is not stored, and the flag is put right
+// once lookups work again.
+func TestTripCountryNameCheckFails(t *testing.T) {
+	e := setup(t, nil, nil)
+	down := true
+	e.api.Geocoder = flakyCandidatesGeocoder{layoverGeocoder, &down}
+	ctx := context.Background()
+	trip := layoverTrip(t, e, e.user(t, "testuser", false), "Testham",
+		[]layoverPart{leg(0, 1, ptHome, ptAbroad)})
+	for _, tc := range []struct {
+		down bool
+		want string
+	}{{true, ""}, {false, "ie"}} {
+		down = tc.down
+		e.api.BackfillTripCountries(ctx)
+		e.api.deriveAndStoreTripPlace(ctx, trip)
+		e.api.ReconcileTripPlaces(ctx)
+		got, err := e.store.TripByID(ctx, trip.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.CountryCode != tc.want {
+			t.Errorf("lookups down=%v: country = %q, want %q", tc.down, got.CountryCode, tc.want)
 		}
 	}
 }
