@@ -1,0 +1,187 @@
+package handlers
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/dpage/aerly/internal/store"
+)
+
+// Synthetic points for the layover tests, named for the country each one
+// reverse-geocodes to in layoverGeocoder.
+var (
+	ptHome    = [2]float64{51.1, -0.1} // gb, the home airport
+	ptUKCity  = [2]float64{55.9, -3.2} // gb, a destination in the home country
+	ptLayover = [2]float64{50.0, 8.5}  // de
+	ptAbroad  = [2]float64{53.4, -6.2} // ie
+	ptUSHome  = [2]float64{40.6, -73.7}
+	ptAtSea   = [2]float64{50.0, -30.0} // no country
+	// ptAbroadCity is a second point in the same country as ptAbroad.
+	ptAbroadCity = [2]float64{53.3, -6.3}
+)
+
+var layoverGeocoder = fakeGeocoder{
+	byCoord: map[[2]float64]string{
+		ptHome: "gb", ptUKCity: "gb", ptLayover: "de", ptAbroad: "ie", ptUSHome: "us",
+		ptAbroadCity: "ie",
+	},
+	placeByCoord: map[[2]float64]string{
+		ptHome: "Hometown, United Kingdom", ptUKCity: "Testburgh, United Kingdom",
+		ptLayover: "Teststadt, Germany", ptAbroad: "Testford, Ireland",
+		ptAbroadCity: "Testford, Ireland",
+	},
+	countryByQuery: map[string]string{
+		"Testburgh, UK": "gb", "Testford, Ireland": "ie", "Testville, France": "fr",
+	},
+}
+
+// layoverPart is one plan part: its type, start and length in hours from the
+// start of the trip, and its plotted points (none, one or two).
+type layoverPart struct {
+	kind       string
+	at, length float64
+	points     [][2]float64
+}
+
+func leg(at, length float64, from, to [2]float64) layoverPart {
+	return layoverPart{"flight", at, length, [][2]float64{from, to}}
+}
+
+func stay(at, length float64, points ...[2]float64) layoverPart {
+	return layoverPart{"hotel", at, length, points}
+}
+
+// layoverTrip stores a trip with the given destination and parts.
+func layoverTrip(t *testing.T, e *testEnv, uid int64, destination string, parts []layoverPart) *store.Trip {
+	t.Helper()
+	ctx := context.Background()
+	trip, err := e.store.CreateTrip(ctx, store.CreateTripPayload{
+		Name: "Test layover trip", Destination: destination,
+	}, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hours := func(h float64) time.Duration { return time.Duration(h * float64(time.Hour)) }
+	base := time.Date(2026, 3, 2, 8, 0, 0, 0, time.UTC)
+	for _, p := range parts {
+		start := base.Add(hours(p.at))
+		in := store.CreatePlanPartPayload{
+			StartsAt: start, StartLabel: "Test start", EndLabel: "Test end",
+			StartTZSource: "floating", EndTZSource: "floating",
+		}
+		if p.length > 0 {
+			end := start.Add(hours(p.length))
+			in.EndsAt = &end
+		}
+		if len(p.points) > 0 {
+			in.StartLat, in.StartLon = &p.points[0][0], &p.points[0][1]
+		}
+		if len(p.points) > 1 {
+			in.EndLat, in.EndLon = &p.points[1][0], &p.points[1][1]
+		}
+		if p.kind == "hotel" {
+			in.Hotel = &store.HotelDetail{PropertyName: "Test Hotel"}
+		}
+		if _, err := e.store.CreatePlan(ctx, store.CreatePlanPayload{
+			TripID: trip.ID, Type: p.kind, Title: "Test plan",
+			Parts: []store.CreatePlanPartPayload{in},
+		}, uid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return trip
+}
+
+// TestDeriveTripCountryLayover covers issue #202: a country the trip only
+// changes planes in must not take the flag from the place it is going to, and
+// a trip that really goes abroad must keep the away country.
+func TestDeriveTripCountryLayover(t *testing.T) {
+	// Home to a city in the home country and back, changing planes in Germany
+	// each way. The three-day hotel is not plotted.
+	viaLayover := []layoverPart{
+		leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity),
+		stay(6, 66),
+		leg(75, 2, ptUKCity, ptLayover), leg(78, 2, ptLayover, ptHome),
+	}
+	cases := []struct {
+		name, destination string
+		parts             []layoverPart
+		want              string
+		wantDestination   string // when it differs from destination
+	}{
+		{"layover on the way to a stated home-country destination", "Testburgh, UK", viaLayover, "gb", ""},
+		{"the same with no destination stated", "", viaLayover, "gb", "Testburgh, United Kingdom"},
+		{"the same with the hotel plotted", "Testburgh, UK",
+			append([]layoverPart{stay(6, 66, ptUKCity)}, viaLayover...), "gb", ""},
+		{"one stray foreign point on a home-country trip", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptUKCity), stay(3, 66, ptUKCity), stay(10, 2, ptLayover)}, "gb", ""},
+		{"no return booked", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity)}, "gb", ""},
+		{"destination not plotted at all", "Testville, France",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover)}, "fr", ""},
+		{"layover outweighing both ends", "",
+			[]layoverPart{
+				leg(0, 8, ptUSHome, ptLayover), leg(10, 2, ptLayover, ptUKCity),
+				leg(84, 2, ptUKCity, ptLayover), leg(88, 8, ptLayover, ptUSHome),
+			}, "gb", "Testburgh, United Kingdom"},
+		{"abroad, with local travel during the stay", "",
+			[]layoverPart{
+				// No gap between journeys reaches a day; the visit as a whole does.
+				leg(0, 1, ptHome, ptAbroad), leg(12, 1, ptAbroad, ptAbroadCity),
+				leg(30, 0, ptAbroadCity, ptAbroad), leg(45, 1, ptAbroad, ptHome),
+			}, "ie", "Testford, Ireland"},
+		{"abroad after a longer stay at home", "",
+			[]layoverPart{
+				stay(0, 96, ptHome), leg(97, 1, ptHome, ptAbroad), leg(170, 1, ptAbroad, ptHome),
+			}, "ie", "Testford, Ireland"},
+		{"home territory passed through between two visits abroad", "",
+			[]layoverPart{
+				leg(0, 1, ptHome, ptAbroad), leg(49, 1, ptAbroad, ptHome),
+				leg(150, 1, ptHome, ptAbroad), leg(200, 1, ptAbroad, ptHome),
+			}, "ie", "Testford, Ireland"},
+		{"day trip abroad", "",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad), leg(9, 1, ptAbroad, ptHome)}, "ie", "Testford, Ireland"},
+		{"one way abroad", "Testford, Ireland",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad)}, "ie", ""},
+		{"abroad when a leg's arrival has no country", "",
+			[]layoverPart{leg(0, 1, ptHome, ptAbroad), leg(30, 5, ptAbroad, ptAtSea), leg(80, 5, ptAtSea, ptHome)},
+			"ie", "Testford, Ireland"},
+	}
+	e := setup(t, nil, nil)
+	e.api.Geocoder = layoverGeocoder
+	ctx := context.Background()
+	uid := e.user(t, "testuser", false)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			trip := layoverTrip(t, e, uid, tc.destination, tc.parts)
+			e.api.BackfillTripCountries(ctx)
+			e.api.BackfillTripDestinations(ctx)
+			// A flag frozen before the fix is put right by the startup pass,
+			// which must also leave a stated destination alone.
+			check := func(when string) {
+				t.Helper()
+				got, err := e.store.TripByID(ctx, trip.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.CountryCode != tc.want {
+					t.Errorf("%s: country = %q, want %q", when, got.CountryCode, tc.want)
+				}
+				want := tc.destination
+				if tc.wantDestination != "" {
+					want = tc.wantDestination
+				}
+				if got.Destination != want {
+					t.Errorf("%s: destination = %q, want %q", when, got.Destination, want)
+				}
+			}
+			check("derived")
+			if err := e.store.SetTripCountry(ctx, trip.ID, "xx"); err != nil {
+				t.Fatal(err)
+			}
+			e.api.ReconcileTripPlaces(ctx)
+			check("reconciled")
+		})
+	}
+}
