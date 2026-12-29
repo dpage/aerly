@@ -105,6 +105,10 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 		stay(6, 66),
 		leg(75, 2, ptUKCity, ptLayover), leg(78, 2, ptLayover, ptHome),
 	}
+	// departs is a flight with only its departure plotted.
+	departs := func(at, length float64, from [2]float64) layoverPart {
+		return layoverPart{"flight", at, length, [][2]float64{from}}
+	}
 	cases := []struct {
 		name, destination string
 		parts             []layoverPart
@@ -147,6 +151,34 @@ func TestDeriveTripCountryLayover(t *testing.T) {
 			[]layoverPart{
 				leg(0, 2, ptHome, ptLayover), leg(32, 2, ptLayover, ptUKCity), leg(90, 1, ptUKCity, ptHome),
 			}, "de", ""},
+		{"a day's stopover, then a home hotel and no journey after it", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(32, 2, ptLayover, ptUKCity), stay(48, 24, ptUKCity)}, "de", ""},
+		{"a day's stopover, then an unplotted home hotel", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(32, 2, ptLayover, ptUKCity), stay(48, 24)}, "de", ""},
+		{"a day's stopover with no way home recorded", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), stay(3, 30, ptLayover)}, "de", ""},
+		{"layover, then a home hotel and no journey after it", "",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), leg(3, 2, ptLayover, ptUKCity), stay(6, 66, ptUKCity)},
+			"gb", "Testburgh, United Kingdom"},
+		{"a day abroad before a departure with only its start plotted", "Testburgh, UK",
+			[]layoverPart{leg(0, 2, ptHome, ptLayover), departs(32, 2, ptLayover)}, "de", ""},
+		{"abroad, with a taxi to an address that isn't plotted", "Testburgh, UK",
+			[]layoverPart{
+				leg(0, 1, ptHome, ptAbroad), {"ground", 2, 1, [][2]float64{ptAbroad}}, leg(60, 1, ptAbroad, ptHome),
+			}, "ie", ""},
+		{"local travel overlapping a departure within the day", "Testburgh, UK",
+			[]layoverPart{
+				leg(0, 1, ptHome, ptAbroad), leg(23, 2, ptAbroad, ptAbroadCity), leg(24, 1, ptAbroad, ptHome),
+			}, "gb", ""},
+		{"a hotel abroad outlasting a departure from elsewhere", "Testburgh, UK",
+			[]layoverPart{
+				leg(0, 1, ptHome, ptAbroad), stay(2, 20, ptAbroad), leg(12, 1, ptLayover, ptHome),
+			}, "gb", ""},
+		{"two visits outweighing one longer one", "",
+			[]layoverPart{
+				leg(0, 1, ptHome, ptAbroad), leg(31, 1, ptAbroad, ptLayover),
+				leg(82, 1, ptLayover, ptAbroad), leg(113, 1, ptAbroad, ptHome),
+			}, "ie", "Testford, Ireland"},
 		{"a day-long journey with only its layover end plotted", "Testburgh, UK",
 			[]layoverPart{leg(0, 2, ptHome, ptLayover), {"train", 3, 30, [][2]float64{ptLayover}}}, "gb", ""},
 		{"day trip abroad", "",

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"strings"
@@ -74,16 +75,11 @@ func (a *API) deriveTripCountryAsync(tripID int64) {
 // awayResult is where a trip goes, as tripAway decides it. coord is a
 // representative point within that country, for reverse-geocoding a "City,
 // Country" label; hasCoord is false when the country came from the stated
-// destination and nothing is plotted there. origin is the trip's home country,
-// for the destination-repair heuristic.
+// destination and nothing is plotted there.
 type awayResult struct {
 	code     string // winning country, lowercase ISO 3166-1 alpha-2
 	coord    [2]float64
 	hasCoord bool
-	origin   string // the first journey's departure country
-	// returned is set when the trip came back into the origin country and
-	// stayed, so a destination there may well be right.
-	returned bool
 }
 
 // tripAway decides which country a trip goes to, from its plan parts'
@@ -115,10 +111,9 @@ func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
 	if len(s.order) == 0 {
 		return awayResult{}, false
 	}
-	returned := s.returnStay >= minAwayStay.Seconds()
 	result := func(code string) (awayResult, bool) {
 		coord, plotted := s.repCoord[code]
-		return awayResult{code: code, coord: coord, hasCoord: plotted, origin: s.origin, returned: returned}, true
+		return awayResult{code: code, coord: coord, hasCoord: plotted}, true
 	}
 	if code := s.heaviestAway(minAwayStay.Seconds()); code != "" {
 		return result(code)
@@ -130,8 +125,8 @@ func (a *API) tripAway(ctx context.Context, t *store.Trip) (awayResult, bool) {
 	if ok {
 		return result(code)
 	}
-	if returned {
-		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true, origin: s.origin, returned: true}, true
+	if s.returnStay >= minAwayStay.Seconds() {
+		return awayResult{code: s.origin, coord: s.returnCoord, hasCoord: true}, true
 	}
 	if code := s.heaviestAway(0); code != "" {
 		return result(code)
@@ -149,12 +144,13 @@ const minAwayStay = 24 * time.Hour
 // weight adds up the duration of every endpoint's part, so a week in a hotel
 // outweighs the cab rides and flights at either end. A part with no duration
 // still counts by presence (a one-second floor), so a trip of instantaneous
-// markers degrades to a simple majority; ties go to the earliest part.
+// markers degrades to a simple majority; ties go to the earliest part. When the
+// country's visits (see addVisits) come to more than that, because a hotel was
+// never plotted, their total is the weight instead.
 //
 // stay is the longest unbroken time in the country: one part wholly inside it,
-// or the time between the journey that arrives there and the one that leaves.
-// The latter covers a hotel that was never plotted, and tells a destination
-// from a layover, which the weights of the flights alone can't.
+// or one visit. It tells a destination from a layover, which the weights of the
+// flights alone can't.
 type tripStays struct {
 	order    []string // countries, in the order first plotted
 	weight   map[string]float64
@@ -176,51 +172,53 @@ func (a *API) tripStays(ctx context.Context, dwells []store.TripPartDwell) tripS
 		repCoord: map[string][2]float64{},
 	}
 	longest := map[string]float64{}
-	var legs []countryLeg
+	country := func(c *[2]float64, w float64) string {
+		if c == nil {
+			return ""
+		}
+		code, ok, err := a.Geocoder.ReverseCountry(ctx, c[0], c[1])
+		if err != nil || !ok || code == "" {
+			return ""
+		}
+		if s.weight[code] == 0 {
+			s.order = append(s.order, code)
+		}
+		s.weight[code] += w
+		// Keep a coordinate from each country's longest single part, so a
+		// reverse-geocoded label names where time was actually spent rather
+		// than a fly-through.
+		if w > longest[code] {
+			longest[code], s.repCoord[code] = w, *c
+		}
+		return code
+	}
+	parts := make([]placedPart, 0, len(dwells))
 	for _, d := range dwells {
 		w := max(d.Seconds, 1)
-		codes := make([]string, len(d.Coords))
-		for i, c := range d.Coords {
-			code, ok, err := a.Geocoder.ReverseCountry(ctx, c[0], c[1])
-			if err != nil || !ok || code == "" {
-				continue
-			}
-			codes[i] = code
-			if s.weight[code] == 0 {
-				s.order = append(s.order, code)
-			}
-			s.weight[code] += w
-			// Keep a coordinate from each country's longest single part, so a
-			// reverse-geocoded label names where time was actually spent
-			// rather than a fly-through.
-			if w > longest[code] {
-				longest[code], s.repCoord[code] = w, c
-			}
+		p := placedPart{dwell: d, from: country(d.Start, w), to: country(d.End, w)}
+		p.moves = isJourney(d.PlanType) || d.Start != nil && d.End != nil && *d.Start != *d.End
+		if !p.moves {
+			// Spent in one place, whichever of its points is plotted.
+			p.from = cmp.Or(p.from, p.to)
+			p.to = p.from
 		}
-		// The part was spent in one country unless its ends say otherwise, or
-		// it is a journey with an end missing, which could be anywhere.
-		halfJourney := isJourney(d.PlanType) && len(d.Coords) < 2
-		if first := codes[0]; !halfJourney && first != "" && first == codes[len(codes)-1] {
-			s.stay[first] = max(s.stay[first], d.Seconds)
+		if p.from != "" && p.from == p.to {
+			s.stay[p.from] = max(s.stay[p.from], d.Seconds)
 		}
-		if len(d.Coords) == 2 && d.Coords[0] != d.Coords[1] {
-			legs = append(legs, countryLeg{from: codes[0], to: codes[1], arrival: d.Coords[1], dwell: d})
+		// The origin is where the first journey departs from, NOT merely the
+		// earliest plotted endpoint: a hotel's nominal check-in time can sort
+		// ahead of the outbound flight, which would make the destination look
+		// like home.
+		if p.moves && s.origin == "" {
+			s.origin = p.from
 		}
+		parts = append(parts, p)
 	}
-	// The origin is where the first journey departs from, NOT merely the
-	// earliest plotted endpoint: a hotel's nominal check-in time can sort ahead
-	// of the outbound flight, which would make the destination look like home.
 	// A trip with no journey (a lone hotel) falls back to that endpoint.
-	for _, l := range legs {
-		if l.from != "" {
-			s.origin = l.from
-			break
-		}
-	}
 	if s.origin == "" && len(s.order) > 0 {
 		s.origin = s.order[0]
 	}
-	s.addVisits(legs)
+	s.addVisits(parts)
 	return s
 }
 
@@ -229,46 +227,71 @@ func isJourney(planType string) bool {
 	return planType == "flight" || planType == "train" || planType == "ground"
 }
 
-// countryLeg is a part that moves between two distinct points. from and to are
-// their countries, "" when unknown.
-type countryLeg struct {
+// placedPart is a part with the countries it starts and ends in, "" when not
+// known. moves is false for one spent in a single place, such as a hotel.
+type placedPart struct {
 	from, to string
-	arrival  [2]float64
+	moves    bool
 	dwell    store.TripPartDwell
 }
 
-// addVisits works out the time spent in each country from the journeys either
-// side of it: a visit starts when a journey crosses into a country and lasts
-// until a journey leaves it, or the last local journey ends, however much local
-// travel comes between. The legs must be in chronological order. A visit nothing departs
-// from has no known length and is left out.
-func (s *tripStays) addVisits(legs []countryLeg) {
+// end is when the part finishes, or when it starts if that isn't known.
+func (p placedPart) end() time.Time {
+	if p.dwell.EndsAt != nil {
+		return *p.dwell.EndsAt
+	}
+	return p.dwell.StartsAt
+}
+
+// addVisits works out the time spent in each country between journeys, which
+// covers a hotel that was never plotted. A visit starts when a journey crosses
+// into the country. It lasts until the last time a part shows the traveller to
+// be there, and never beyond the journey that takes them elsewhere. The parts
+// must be in chronological order.
+func (s *tripStays) addVisits(parts []placedPart) {
 	var in string // the country being visited, "" when not known
-	var since time.Time
+	var since, until time.Time
 	var entry [2]float64
-	for _, l := range legs {
-		if in != "" && l.from == in {
-			until := l.dwell.StartsAt
-			if l.to == in && l.dwell.EndsAt != nil {
-				until = *l.dwell.EndsAt // local travel is part of the visit
-			}
-			length := until.Sub(since).Seconds()
-			s.stay[in] = max(s.stay[in], length)
-			s.weight[in] = max(s.weight[in], length)
-			if in == s.origin && length > s.returnStay {
-				s.returnStay, s.returnCoord = length, entry
-			}
+	visited := map[string]float64{}
+	finish := func() {
+		if in == "" {
+			return
 		}
-		if l.to == l.from && l.to == in {
-			continue // local travel, so the visit goes on
+		length := max(until.Sub(since).Seconds(), 0)
+		visited[in] += length
+		s.stay[in] = max(s.stay[in], length)
+		if in == s.origin && length > s.returnStay {
+			s.returnStay, s.returnCoord = length, entry
 		}
+	}
+	for _, p := range parts {
+		if !p.moves && p.from != in {
+			continue // a nominal check-in time can precede the journey there
+		}
+		seen := p.dwell.StartsAt // when the part shows the traveller to be there
+		if p.to == in {
+			seen = p.end()
+		}
+		// Local travel, or a journey with an end missing, which is as likely to
+		// be a taxi to an address that was never plotted as a departure.
+		if (p.from == in || p.from == "") && (p.to == in || p.to == "") {
+			if (p.from != "" || p.to != "") && seen.After(until) {
+				until = seen
+			}
+			continue
+		}
+		if p.from == in || until.After(p.dwell.StartsAt) {
+			until = p.dwell.StartsAt
+		}
+		finish()
 		in = ""
-		if l.to != l.from {
-			in, entry, since = l.to, l.arrival, l.dwell.StartsAt
-			if l.dwell.EndsAt != nil {
-				since = *l.dwell.EndsAt
-			}
+		if p.to != p.from && p.to != "" {
+			in, entry, since, until = p.to, *p.dwell.End, p.end(), p.end()
 		}
+	}
+	finish()
+	for code, length := range visited {
+		s.weight[code] = max(s.weight[code], length)
 	}
 }
 
@@ -410,13 +433,11 @@ func (a *API) BackfillTripDestinations(ctx context.Context) {
 // don't re-geocode the whole history.
 //
 // The flag (country_code) is only ever machine-derived, so it's re-derived and
-// overwritten freely. The destination is user-editable, so it's only rewritten
-// in the one unambiguous bug case: the stored destination resolves to the trip's
-// own origin country (e.g. "Greater London" on a London→Dublin→London trip)
-// while the away end places the trip elsewhere. A correct or hand-edited
-// destination is left untouched. Best-effort, paced by the geocoder; a no-op
-// without one. Runs at startup after coordinates, countries and destinations are
-// backfilled, so the dwell data is complete.
+// overwritten freely. The destination is never touched: nothing records whether
+// the user typed it, and one in the home country is as likely to be right as not
+// (a trip there by way of a stopover abroad). Best-effort, paced by the
+// geocoder; a no-op without one. Runs at startup after coordinates, countries and
+// destinations are backfilled, so the dwell data is complete.
 func (a *API) ReconcileTripPlaces(ctx context.Context) {
 	if a.Geocoder == nil {
 		return
@@ -426,7 +447,7 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 		slog.Warn("place reconcile: query failed", "err", err)
 		return
 	}
-	var flags, dests int
+	var flags int
 	for _, t := range trips {
 		away, ok := a.tripAway(ctx, t)
 		if !ok {
@@ -442,20 +463,6 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 				changed = true
 			}
 		}
-		// Repair only an origin-biased destination: it resolves to the origin
-		// country while the trip clearly goes elsewhere, and doesn't come back
-		// to stay.
-		if dest := strings.TrimSpace(t.Destination); dest != "" && away.origin != "" && away.code != away.origin && !away.returned {
-			if cur, ok, err := a.Geocoder.GeocodeCountry(ctx, dest); err == nil && ok && cur == away.origin {
-				if place, _, ok, err := a.Geocoder.ReversePlace(ctx, away.coord[0], away.coord[1]); err == nil && ok && place != "" && place != dest {
-					if err := a.Store.OverwriteTripDestination(ctx, t.ID, place); err == nil {
-						t.Destination = place
-						dests++
-						changed = true
-					}
-				}
-			}
-		}
 		if err := a.Store.MarkTripPlaceReconciled(ctx, t.ID); err != nil {
 			slog.Warn("place reconcile: mark failed", "err", err, "trip", t.ID)
 		}
@@ -463,8 +470,8 @@ func (a *API) ReconcileTripPlaces(ctx context.Context) {
 			a.publishTripUpdated(ctx, t.ID)
 		}
 	}
-	if flags > 0 || dests > 0 {
-		slog.Info("place reconcile: corrected trips", "flags", flags, "destinations", dests)
+	if flags > 0 {
+		slog.Info("place reconcile: corrected trips", "flags", flags)
 	}
 }
 

@@ -753,17 +753,17 @@ func (s *Store) PlansByTrip(ctx context.Context, tripID int64) ([]*Plan, error) 
 
 // TripPartDwell pairs a live plan part's duration with its geocoded endpoint
 // coordinates, for time-weighted trip-country derivation. Seconds is the part's
-// span (ends_at − starts_at), or 0 when it's open-ended/instantaneous. Coords
-// holds the part's geocoded endpoints (start then end where present), 0–2 of them.
+// span (ends_at − starts_at), or 0 when it's open-ended/instantaneous. Start
+// and End are its geocoded endpoints, nil when not plotted; at least one is set.
 // StartsAt and EndsAt are the span itself, so the time between one part and the
 // next can be worked out; EndsAt is nil when it's open-ended. PlanType tells a
 // journey with one end plotted from a stay at a single place.
 type TripPartDwell struct {
-	PlanType string
-	Seconds  float64
-	Coords   [][2]float64
-	StartsAt time.Time
-	EndsAt   *time.Time
+	PlanType   string
+	Seconds    float64
+	Start, End *[2]float64
+	StartsAt   time.Time
+	EndsAt     *time.Time
 }
 
 // TripPartDwells returns the duration and geocoded endpoints of a trip's live
@@ -802,12 +802,12 @@ func (s *Store) TripPartDwells(ctx context.Context, tripID int64) ([]TripPartDwe
 			}
 		}
 		if sLat != nil && sLon != nil {
-			d.Coords = append(d.Coords, [2]float64{*sLat, *sLon})
+			d.Start = &[2]float64{*sLat, *sLon}
 		}
 		if eLat != nil && eLon != nil {
-			d.Coords = append(d.Coords, [2]float64{*eLat, *eLon})
+			d.End = &[2]float64{*eLat, *eLon}
 		}
-		if len(d.Coords) > 0 {
+		if d.Start != nil || d.End != nil {
 			out = append(out, d)
 		}
 	}

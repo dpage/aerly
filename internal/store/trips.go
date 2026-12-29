@@ -239,23 +239,10 @@ func (s *Store) SetTripDestination(ctx context.Context, tripID int64, destinatio
 	return tag.RowsAffected() == 1, nil
 }
 
-// OverwriteTripDestination replaces a trip's destination unconditionally. Unlike
-// SetTripDestination it does not require the destination to be blank: it's used
-// only by the place-reconciliation pass, and only for the narrow, unambiguous
-// case where a previously auto-derived destination pointed back at the trip's
-// own origin country (the origin-bias bug). Does not bump updated_at, so it
-// doesn't reorder the trip list.
-func (s *Store) OverwriteTripDestination(ctx context.Context, tripID int64, destination string) error {
-	_, err := s.pool.Exec(ctx,
-		`UPDATE trips SET destination = $2 WHERE id = $1`, tripID, destination)
-	return err
-}
-
 // TripsNeedingPlaceReconcile returns trips not yet swept by the
 // place-reconciliation pass that have at least one geocoded plan endpoint
-// other than parking, which places no one, so their flag (and a possibly
-// origin-biased destination) can be re-derived from where they spend their
-// time. The marker (place_reconciled) keeps this a
+// other than parking, which places no one, so their flag can be re-derived from
+// where they spend their time. The marker (place_reconciled) keeps this a
 // one-shot per trip, so restarts don't re-geocode the whole history.
 func (s *Store) TripsNeedingPlaceReconcile(ctx context.Context) ([]*Trip, error) {
 	rows, err := s.pool.Query(ctx,

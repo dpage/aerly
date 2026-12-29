@@ -56,7 +56,7 @@ func TestG2TripByTripItID(t *testing.T) {
 	}
 }
 
-func TestG2SetAndOverwriteDestination(t *testing.T) {
+func TestG2SetTripDestination(t *testing.T) {
 	s := newStore(t)
 	if s == nil {
 		return
@@ -77,15 +77,6 @@ func TestG2SetAndOverwriteDestination(t *testing.T) {
 	ok, err = s.SetTripDestination(ctx, trip, "Oslo")
 	if err != nil || ok {
 		t.Errorf("SetTripDestination second = %v, %v; want false", ok, err)
-	}
-
-	// OverwriteTripDestination replaces unconditionally.
-	if err := s.OverwriteTripDestination(ctx, trip, "Bergen"); err != nil {
-		t.Fatalf("OverwriteTripDestination: %v", err)
-	}
-	got, _ = s.TripByID(ctx, trip)
-	if got.Destination != "Bergen" {
-		t.Errorf("after overwrite destination = %q, want Bergen", got.Destination)
 	}
 }
 
@@ -337,9 +328,6 @@ func TestG2TripErrorPaths(t *testing.T) {
 	}
 	if _, err := s.SetTripDestination(cc, 1, "x"); err == nil {
 		t.Error("SetTripDestination cancelled should error")
-	}
-	if err := s.OverwriteTripDestination(cc, 1, "x"); err == nil {
-		t.Error("OverwriteTripDestination cancelled should error")
 	}
 	if err := s.MarkTripPlaceReconciled(cc, 1); err == nil {
 		t.Error("MarkTripPlaceReconciled cancelled should error")

@@ -656,13 +656,10 @@ func TestReconcileTripPlacesUnfreezesFlag(t *testing.T) {
 	}
 }
 
-// TestReconcileTripPlacesRepairsOriginBiasedDestination covers the targeted
-// destination repair: a Dublin trip with an addressless hotel whose destination
-// was auto-filled to its London origin ("Greater London, United Kingdom") gets
-// both the flag and the misleading label corrected to the away end. A
-// destination that does NOT resolve to the origin is never touched (covered by
-// TestReconcileTripPlacesUnfreezesFlag).
-func TestReconcileTripPlacesRepairsOriginBiasedDestination(t *testing.T) {
+// TestReconcileTripPlacesKeepsHomeCountryDestination checks the pass corrects
+// the flag of a trip abroad but leaves its destination alone, even one in the
+// home country: nothing records whether the user typed it.
+func TestReconcileTripPlacesKeepsHomeCountryDestination(t *testing.T) {
 	e := setup(t, nil, nil)
 	const lhrLat, lhrLon = 51.4775, -0.4614 // GB
 	const dubLat, dubLon = 53.4264, -6.2499 // IE
@@ -739,7 +736,7 @@ func TestReconcileTripPlacesRepairsOriginBiasedDestination(t *testing.T) {
 	if got.CountryCode != "ie" {
 		t.Errorf("country = %q, want ie", got.CountryCode)
 	}
-	if got.Destination != "Dublin, Ireland" {
-		t.Errorf("destination = %q, want Dublin, Ireland (origin-biased label repaired)", got.Destination)
+	if got.Destination != "Greater London, United Kingdom" {
+		t.Errorf("destination = %q, want it left alone", got.Destination)
 	}
 }
